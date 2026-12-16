@@ -1,0 +1,9 @@
+Package: com.oaife.cilptweak
+Name: CilpTweak
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: 抖音评论顶栏云端剪切板管理插件。
+Maintainer: oaife
+Author: oaife
+Section: Tweaks
+Depends: firmware (>= 15.0)

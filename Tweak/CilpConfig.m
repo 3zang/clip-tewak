@@ -1,0 +1,188 @@
+#import "CilpConfig.h"
+
+NSString * const CilpErrorDomain = @"com.oaife.cilptweak";
+NSNotificationName const CilpConfigDidChangeNotification = @"com.oaife.cilptweak.configDidChange";
+
+static NSString * const kCilpCloudEnabledKey = @"com.oaife.cilptweak.cloudEnabled";
+static NSString * const kCilpServerURLKey = @"com.oaife.cilptweak.serverURL";
+static NSString * const kCilpHeaderNameKey = @"com.oaife.cilptweak.headerName";
+static NSString * const kCilpHeaderValueKey = @"com.oaife.cilptweak.headerValue";
+static NSString * const kCilpAutoCloseAfterCopyKey = @"com.oaife.cilptweak.autoCloseAfterCopy";
+static NSString * const kCilpShowKeyboardAfterCopyKey = @"com.oaife.cilptweak.showKeyboardAfterCopy";
+static NSString * const kCilpDarkThemeKey = @"com.oaife.cilptweak.darkTheme";
+
+static NSString *CilpTrimmedString(NSString * _Nullable value) {
+    if (![value isKindOfClass:[NSString class]]) return @"";
+    return [value stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+static NSError *CilpConfigError(NSInteger code, NSString *message) {
+    return [NSError errorWithDomain:CilpErrorDomain
+                               code:code
+                           userInfo:@{NSLocalizedDescriptionKey: message ?: @"配置无效"}];
+}
+
+@implementation CilpConfig
+
++ (instancetype)sharedConfig {
+    static CilpConfig *sharedConfig;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        sharedConfig = [[self alloc] init];
+    });
+    return sharedConfig;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{
+            kCilpCloudEnabledKey: @NO,
+            kCilpServerURLKey: @"",
+            kCilpHeaderNameKey: @"",
+            kCilpHeaderValueKey: @"",
+            kCilpAutoCloseAfterCopyKey: @NO,
+            kCilpShowKeyboardAfterCopyKey: @NO,
+            kCilpDarkThemeKey: @YES,
+        }];
+    }
+    return self;
+}
+
+- (BOOL)cloudEnabled {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpCloudEnabledKey];
+}
+
+- (NSString *)serverURLString {
+    NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:kCilpServerURLKey];
+    return [CilpConfig normalizedServerURLString:stored];
+}
+
+- (NSString *)headerName {
+    NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:kCilpHeaderNameKey];
+    return CilpTrimmedString(stored);
+}
+
+- (NSString *)headerValue {
+    NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:kCilpHeaderValueKey];
+    return CilpTrimmedString(stored);
+}
+
+- (BOOL)autoCloseAfterCopy {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpAutoCloseAfterCopyKey];
+}
+
+- (BOOL)showKeyboardAfterCopy {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpShowKeyboardAfterCopyKey];
+}
+
+- (BOOL)darkTheme {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpDarkThemeKey];
+}
+
++ (NSString *)normalizedServerURLString:(NSString *)input {
+    NSString *trimmed = CilpTrimmedString(input);
+    if (trimmed.length == 0) return @"";
+
+    if ([trimmed rangeOfString:@"://"].location == NSNotFound) {
+        trimmed = [@"https://" stringByAppendingString:trimmed];
+    }
+
+    NSRange schemeRange = [trimmed rangeOfString:@"://"];
+    NSUInteger minimumLength = schemeRange.location == NSNotFound ? 0 : NSMaxRange(schemeRange);
+    while (trimmed.length > minimumLength && [trimmed hasSuffix:@"/"]) {
+        trimmed = [trimmed substringToIndex:trimmed.length - 1];
+    }
+    return trimmed;
+}
+
++ (NSURL *)endpointURLForServerURLString:(NSString *)serverURLString
+                                    path:(NSString *)path
+                                   error:(NSError **)error {
+    NSString *normalized = [self normalizedServerURLString:serverURLString];
+    if (normalized.length == 0) {
+        if (error) *error = CilpConfigError(CilpErrorInvalidConfiguration, @"服务器地址不能为空。");
+        return nil;
+    }
+
+    NSURLComponents *components = [NSURLComponents componentsWithString:normalized];
+    NSString *scheme = components.scheme.lowercaseString;
+    BOOL validScheme = [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"];
+    if (!components || components.host.length == 0 || !validScheme) {
+        if (error) *error = CilpConfigError(CilpErrorInvalidConfiguration,
+                                            @"服务器地址无效，请填写 http:// 或 https:// 开头的地址。");
+        return nil;
+    }
+    if (components.query.length > 0 || components.fragment.length > 0) {
+        if (error) *error = CilpConfigError(CilpErrorInvalidConfiguration,
+                                            @"服务器地址不能包含查询参数或锚点。");
+        return nil;
+    }
+
+    NSString *cleanPath = path.length > 0 ? path : @"/";
+    if (![cleanPath hasPrefix:@"/"]) {
+        cleanPath = [@"/" stringByAppendingString:cleanPath];
+    }
+
+    NSString *fullURLString = [normalized stringByAppendingString:cleanPath];
+    NSURL *url = [NSURL URLWithString:fullURLString];
+    if (!url || url.host.length == 0) {
+        if (error) *error = CilpConfigError(CilpErrorInvalidConfiguration, @"无法生成有效的接口地址。");
+        return nil;
+    }
+    return url;
+}
+
++ (BOOL)isValidHeaderName:(NSString *)name {
+    if (![name isKindOfClass:[NSString class]] || name.length == 0) return NO;
+    NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:
+        @"!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"];
+    return [name rangeOfCharacterFromSet:[allowed invertedSet]].location == NSNotFound;
+}
+
+- (void)saveWithCloudEnabled:(BOOL)cloudEnabled
+             serverURLString:(NSString *)serverURLString
+                  headerName:(NSString *)headerName
+                 headerValue:(NSString *)headerValue
+         autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
+      showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
+                   darkTheme:(BOOL)darkTheme {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:cloudEnabled forKey:kCilpCloudEnabledKey];
+    [defaults setObject:[CilpConfig normalizedServerURLString:serverURLString] forKey:kCilpServerURLKey];
+    [defaults setObject:CilpTrimmedString(headerName) forKey:kCilpHeaderNameKey];
+    [defaults setObject:CilpTrimmedString(headerValue) forKey:kCilpHeaderValueKey];
+    [defaults setBool:autoCloseAfterCopy forKey:kCilpAutoCloseAfterCopyKey];
+    [defaults setBool:showKeyboardAfterCopy forKey:kCilpShowKeyboardAfterCopyKey];
+    [defaults setBool:darkTheme forKey:kCilpDarkThemeKey];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
+}
+
+- (NSURL *)endpointURLForPath:(NSString *)path error:(NSError **)error {
+    return [CilpConfig endpointURLForServerURLString:self.serverURLString path:path error:error];
+}
+
+- (BOOL)applyHeadersToRequest:(NSMutableURLRequest *)request error:(NSError **)error {
+    NSString *name = CilpTrimmedString(self.headerName);
+    NSString *value = CilpTrimmedString(self.headerValue);
+
+    if (name.length == 0 || value.length == 0) {
+        return YES;
+    }
+    if (![CilpConfig isValidHeaderName:name]) {
+        if (error) *error = CilpConfigError(CilpErrorInvalidHeaderName,
+                                            @"Header Key 名称包含无效字符，请填写常见的 HTTP Header 名称。");
+        return NO;
+    }
+    if ([value rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location != NSNotFound) {
+        if (error) *error = CilpConfigError(CilpErrorInvalidHeaderName,
+                                            @"Header Key 值包含换行或控制字符。");
+        return NO;
+    }
+
+    [request setValue:value forHTTPHeaderField:name];
+    return YES;
+}
+
+@end
