@@ -10,6 +10,11 @@ static NSString * const kCilpHeaderValueKey = @"com.oaife.cilptweak.headerValue"
 static NSString * const kCilpAutoCloseAfterCopyKey = @"com.oaife.cilptweak.autoCloseAfterCopy";
 static NSString * const kCilpShowKeyboardAfterCopyKey = @"com.oaife.cilptweak.showKeyboardAfterCopy";
 static NSString * const kCilpDarkThemeKey = @"com.oaife.cilptweak.darkTheme";
+static NSString * const kCilpTriggerIconNameKey = @"com.oaife.cilptweak.triggerIconName";
+static NSString * const kCilpHideActionButtonsKey = @"com.oaife.cilptweak.hideActionButtons";
+static NSString * const kCilpListTopSpacingKey = @"com.oaife.cilptweak.listTopSpacing";
+static NSString * const kCilpHideListTitleKey = @"com.oaife.cilptweak.hideListTitle";
+static NSString * const kCilpHeaderButtonSpacingKey = @"com.oaife.cilptweak.headerButtonSpacing";
 
 static NSString *CilpTrimmedString(NSString * _Nullable value) {
     if (![value isKindOfClass:[NSString class]]) return @"";
@@ -44,6 +49,11 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpAutoCloseAfterCopyKey: @NO,
             kCilpShowKeyboardAfterCopyKey: @NO,
             kCilpDarkThemeKey: @YES,
+            kCilpTriggerIconNameKey: @"",
+            kCilpHideActionButtonsKey: @NO,
+            kCilpListTopSpacingKey: @8.0,
+            kCilpHideListTitleKey: @NO,
+            kCilpHeaderButtonSpacingKey: @(-3.0),
         }];
     }
     return self;
@@ -78,6 +88,34 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 
 - (BOOL)darkTheme {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpDarkThemeKey];
+}
+
+- (NSString *)triggerIconName {
+    return CilpTrimmedString([[NSUserDefaults standardUserDefaults] stringForKey:kCilpTriggerIconNameKey]);
+}
+
+- (BOOL)hideActionButtons {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpHideActionButtonsKey];
+}
+
+- (CGFloat)listTopSpacing {
+    CGFloat value = [[NSUserDefaults standardUserDefaults] doubleForKey:kCilpListTopSpacingKey];
+    if (!isfinite(value)) return 8.0;
+    if (value < -24.0) return -24.0;
+    if (value > 40.0) return 40.0;
+    return value;
+}
+
+- (BOOL)hideListTitle {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpHideListTitleKey];
+}
+
+- (CGFloat)headerButtonSpacing {
+    CGFloat value = [[NSUserDefaults standardUserDefaults] doubleForKey:kCilpHeaderButtonSpacingKey];
+    if (!isfinite(value)) return -3.0;
+    if (value < -24.0) return -24.0;
+    if (value > 24.0) return 24.0;
+    return value;
 }
 
 + (NSString *)normalizedServerURLString:(NSString *)input {
@@ -146,7 +184,12 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
                  headerValue:(NSString *)headerValue
          autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
       showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
-                   darkTheme:(BOOL)darkTheme {
+                   darkTheme:(BOOL)darkTheme
+               triggerIconName:(NSString *)triggerIconName
+             hideActionButtons:(BOOL)hideActionButtons
+               listTopSpacing:(CGFloat)listTopSpacing
+               hideListTitle:(BOOL)hideListTitle
+          headerButtonSpacing:(CGFloat)headerButtonSpacing {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults setBool:cloudEnabled forKey:kCilpCloudEnabledKey];
     [defaults setObject:[CilpConfig normalizedServerURLString:serverURLString] forKey:kCilpServerURLKey];
@@ -154,7 +197,22 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
     [defaults setObject:CilpTrimmedString(headerValue) forKey:kCilpHeaderValueKey];
     [defaults setBool:autoCloseAfterCopy forKey:kCilpAutoCloseAfterCopyKey];
     [defaults setBool:showKeyboardAfterCopy forKey:kCilpShowKeyboardAfterCopyKey];
+    NSString *iconName = CilpTrimmedString(triggerIconName);
+    if (iconName.length > 0 && ![UIImage systemImageNamed:iconName]) {
+        iconName = @"";
+    }
     [defaults setBool:darkTheme forKey:kCilpDarkThemeKey];
+    [defaults setObject:iconName forKey:kCilpTriggerIconNameKey];
+    [defaults setBool:hideActionButtons forKey:kCilpHideActionButtonsKey];
+    if (!isfinite(listTopSpacing)) listTopSpacing = 8.0;
+    if (listTopSpacing < -24.0) listTopSpacing = -24.0;
+    if (listTopSpacing > 40.0) listTopSpacing = 40.0;
+    [defaults setDouble:listTopSpacing forKey:kCilpListTopSpacingKey];
+    if (!isfinite(headerButtonSpacing)) headerButtonSpacing = -3.0;
+    if (headerButtonSpacing < -24.0) headerButtonSpacing = -24.0;
+    if (headerButtonSpacing > 24.0) headerButtonSpacing = 24.0;
+    [defaults setDouble:headerButtonSpacing forKey:kCilpHeaderButtonSpacingKey];
+    [defaults setBool:hideListTitle forKey:kCilpHideListTitleKey];
 
     [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
 }

@@ -189,8 +189,22 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
                  action:@selector(cilp_handleTouchCancelled)
        forControlEvents:UIControlEventTouchCancel | UIControlEventTouchUpOutside];
         [self cilp_applyChromeFromReference:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(cilp_configDidChange:)
+                                                 name:CilpConfigDidChangeNotification
+                                               object:nil];
     }
     return self;
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)cilp_configDidChange:(NSNotification *)notification {
+    (void)notification;
+    UIView *reference = self.superview ? CilpFindHeaderChip(self.superview) : nil;
+    [self cilp_applyChromeFromReference:reference];
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection * _Nullable)previousTraitCollection {
@@ -245,7 +259,13 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
     UIImageSymbolConfiguration *configuration =
         [UIImageSymbolConfiguration configurationWithPointSize:iconPointSize
                                                         weight:UIImageSymbolWeightRegular];
-    UIImage *image = [UIImage systemImageNamed:@"text.append" withConfiguration:configuration];
+    NSString *configuredIcon = [CilpConfig sharedConfig].triggerIconName;
+    UIImage *image = configuredIcon.length > 0
+        ? [UIImage systemImageNamed:configuredIcon withConfiguration:configuration]
+        : nil;
+    if (!image) {
+        image = [UIImage systemImageNamed:@"text.append" withConfiguration:configuration];
+    }
     if (!image) {
         image = [UIImage systemImageNamed:@"doc.on.clipboard" withConfiguration:configuration];
     }
@@ -319,6 +339,7 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
             sheet.selectedDetentIdentifier = UISheetPresentationControllerDetentIdentifierMedium;
             sheet.prefersGrabberVisible = YES;
             sheet.prefersScrollingExpandsWhenScrolledToEdge = YES;
+            sheet.delegate = manager;
         }
     }
     navigationController.overrideUserInterfaceStyle =
@@ -416,6 +437,9 @@ static void CilpAttachClipboardButtonOnView(UIView * _Nullable root) {
             stride = nativeStride;
         }
     }
+    stride += [CilpConfig sharedConfig].headerButtonSpacing;
+    if (stride < 18.0) stride = 18.0;
+    if (stride > 80.0) stride = 80.0;
 
     UIView *anchor = nil;
     if (referenceWaveform && !referenceWaveform.hidden && referenceWaveform.alpha > 0.01) {

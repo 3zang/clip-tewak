@@ -22,6 +22,12 @@ static NSString * const kCilpClipboardCellIdentifier = @"CilpClipboardCell";
 @property (nonatomic, strong) UIStackView *stateStack;
 @property (nonatomic, strong) UIActivityIndicatorView *stateSpinner;
 @property (nonatomic, strong) UILabel *stateLabel;
+@property (nonatomic, strong) UIBarButtonItem *settingsButtonItem;
+@property (nonatomic, strong) UIBarButtonItem *importButtonItem;
+@property (nonatomic, strong) UIBarButtonItem *closeButtonItem;
+@property (nonatomic, strong) UIView *topCoverView;
+@property (nonatomic, strong) CAGradientLayer *topGradientLayer;
+@property (nonatomic, strong) CAGradientLayer *topBlurMaskLayer;
 
 - (void)closePanelWithCompletion:(nullable void (^)(void))completion;
 
@@ -65,13 +71,39 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
     self.items = @[];
     [self buildInterface];
     [self configureNavigationItems];
+    [self refreshActionButtonsVisibility];
     [self registerNotifications];
     [self applyTheme];
-    [self reloadListClearingItems:YES];
+    [self applyListTitleVisibility];
+    [self applyListTopSpacing];
+    [self refreshActionButtonsVisibility];
+    [self reloadListClearingItems:YES forceRefresh:NO];
 }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self applyListTitleVisibility];
+    [self applyListTopSpacing];
+    [self refreshActionButtonsVisibility];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self refreshActionButtonsVisibility];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.topGradientLayer) {
+        self.topGradientLayer.frame = self.topCoverView.bounds;
+    }
+    if (self.topBlurMaskLayer) {
+        self.topBlurMaskLayer.frame = self.topCoverView.bounds;
+    }
 }
 
 #pragma mark - 界面搭建
@@ -86,9 +118,58 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.accessibilityIdentifier = @"CilpClipboardList";
+    if (@available(iOS 15.0, *)) {
+        self.tableView.sectionHeaderTopPadding = 0.0;
+    }
     [self.tableView registerClass:[UITableViewCell class]
            forCellReuseIdentifier:kCilpClipboardCellIdentifier];
     [self.view addSubview:self.tableView];
+
+    UIView *topCoverView = [[UIView alloc] initWithFrame:CGRectZero];
+    topCoverView.translatesAutoresizingMaskIntoConstraints = NO;
+    topCoverView.backgroundColor = [UIColor clearColor];
+    topCoverView.userInteractionEnabled = NO;
+    topCoverView.hidden = YES;
+    topCoverView.accessibilityElementsHidden = YES;
+
+    UIColor *coverBackgroundColor = [CilpTheme backgroundForDarkTheme:[CilpConfig sharedConfig].darkTheme];
+    CAGradientLayer *topGradientLayer = [CAGradientLayer layer];
+    topGradientLayer.colors = @[
+        (id)[coverBackgroundColor colorWithAlphaComponent:0.96].CGColor,
+        (id)[coverBackgroundColor colorWithAlphaComponent:0.0].CGColor,
+    ];
+    topGradientLayer.locations = @[@0.0, @1.0];
+    topGradientLayer.startPoint = CGPointMake(0.5, 0.0);
+    topGradientLayer.endPoint = CGPointMake(0.5, 1.0);
+    [topCoverView.layer insertSublayer:topGradientLayer atIndex:0];
+    self.topGradientLayer = topGradientLayer;
+
+    UIBlurEffect *blurEffect = [UIBlurEffect effectWithStyle:
+        [CilpConfig sharedConfig].darkTheme ? UIBlurEffectStyleDark : UIBlurEffectStyleLight];
+    UIVisualEffectView *topBlurView = [[UIVisualEffectView alloc] initWithEffect:blurEffect];
+    topBlurView.translatesAutoresizingMaskIntoConstraints = NO;
+    topBlurView.userInteractionEnabled = NO;
+    topBlurView.alpha = 0.12;
+    topBlurView.layer.masksToBounds = YES;
+    [topCoverView addSubview:topBlurView];
+
+    CAGradientLayer *blurMask = [CAGradientLayer layer];
+    blurMask.colors = @[(id)[UIColor whiteColor].CGColor, (id)[UIColor clearColor].CGColor];
+    blurMask.locations = @[@0.0, @1.0];
+    blurMask.startPoint = CGPointMake(0.5, 0.0);
+    blurMask.endPoint = CGPointMake(0.5, 1.0);
+    topBlurView.layer.mask = blurMask;
+    self.topBlurMaskLayer = blurMask;
+
+    [NSLayoutConstraint activateConstraints:@[
+        [topBlurView.topAnchor constraintEqualToAnchor:topCoverView.topAnchor],
+        [topBlurView.leadingAnchor constraintEqualToAnchor:topCoverView.leadingAnchor],
+        [topBlurView.trailingAnchor constraintEqualToAnchor:topCoverView.trailingAnchor],
+        [topBlurView.bottomAnchor constraintEqualToAnchor:topCoverView.bottomAnchor],
+    ]];
+
+    self.topCoverView = topCoverView;
+    [self.view addSubview:topCoverView];
 
     self.refreshControl = [[UIRefreshControl alloc] init];
     [self.refreshControl addTarget:self
@@ -126,6 +207,11 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
         [self.tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [self.tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
 
+        [self.topCoverView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [self.topCoverView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.topCoverView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.topCoverView.heightAnchor constraintEqualToConstant:24.0],
+
         [self.stateStack.centerXAnchor constraintEqualToAnchor:stateContainer.centerXAnchor],
         [self.stateStack.centerYAnchor constraintEqualToAnchor:stateContainer.centerYAnchor],
         [self.stateStack.leadingAnchor constraintGreaterThanOrEqualToAnchor:stateContainer.leadingAnchor constant:24.0],
@@ -142,8 +228,9 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
                                                                       action:@selector(handleSettingsButton)];
     settingsButton.accessibilityLabel = @"设置";
     settingsButton.accessibilityIdentifier = @"CilpSettingsButton";
+    self.settingsButtonItem = settingsButton;
 
-    UIImage *importImage = [[UIImage systemImageNamed:@"tray.and.arrow.up"]
+    UIImage *importImage = [[UIImage systemImageNamed:@"text.badge.plus"]
         imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     UIBarButtonItem *importButton = [[UIBarButtonItem alloc] initWithImage:importImage
                                                                      style:UIBarButtonItemStylePlain
@@ -151,6 +238,7 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
                                                                     action:@selector(handleImportButton)];
     importButton.accessibilityLabel = @"导入剪贴板";
     importButton.accessibilityIdentifier = @"CilpImportButton";
+    self.importButtonItem = importButton;
 
     self.navigationItem.leftBarButtonItems = @[settingsButton, importButton];
 
@@ -162,7 +250,62 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
                                                                    action:@selector(closePanel)];
     closeButton.accessibilityLabel = @"关闭";
     closeButton.accessibilityIdentifier = @"CilpCloseButton";
+    self.closeButtonItem = closeButton;
     self.navigationItem.rightBarButtonItem = closeButton;
+}
+
+- (UISheetPresentationController *)cilp_sheetPresentationController {
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *sheet =
+            self.navigationController.sheetPresentationController ?: self.sheetPresentationController;
+        return sheet;
+    }
+    return nil;
+}
+
+- (BOOL)sheetIsExpanded {
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *sheet = [self cilp_sheetPresentationController];
+        if (sheet) {
+            return [sheet.selectedDetentIdentifier isEqualToString:UISheetPresentationControllerDetentIdentifierLarge];
+        }
+    }
+    return YES;
+}
+
+- (void)refreshActionButtonsVisibility {
+    BOOL hidden = [CilpConfig sharedConfig].hideActionButtons && ![self sheetIsExpanded];
+    self.navigationItem.leftBarButtonItems = hidden ? @[] : @[self.settingsButtonItem, self.importButtonItem];
+    self.navigationItem.rightBarButtonItem = hidden ? nil : self.closeButtonItem;
+}
+
+- (BOOL)shouldHideNavigationBar {
+    return [CilpConfig sharedConfig].hideListTitle && ![self sheetIsExpanded];
+}
+
+- (void)applyNavigationBarVisibilityForCurrentDetent {
+    BOOL shouldHide = [self shouldHideNavigationBar];
+
+    if (self.topCoverView) {
+        self.topCoverView.hidden = !shouldHide;
+        [self.view bringSubviewToFront:self.topCoverView];
+    }
+
+    if (!self.navigationController) return;
+
+    BOOL changed = self.navigationController.navigationBarHidden != shouldHide;
+    self.navigationController.navigationBarHidden = shouldHide;
+    if (changed) {
+        [self.navigationController.view setNeedsLayout];
+        [self.navigationController.view layoutIfNeeded];
+    }
+}
+
+- (void)sheetPresentationControllerDidChangeSelectedDetentIdentifier:(UISheetPresentationController *)sheetPresentationController API_AVAILABLE(ios(15.0)) {
+    (void)sheetPresentationController;
+    [self applyListTitleVisibility];
+    [self refreshActionButtonsVisibility];
+    [self applyListTopSpacing];
 }
 
 - (void)registerNotifications {
@@ -183,14 +326,21 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
 }
 
 - (void)reloadList {
-    [self reloadListClearingItems:NO];
+    [self reloadListClearingItems:NO forceRefresh:NO];
 }
 
 - (void)reloadListClearingItems:(BOOL)clearItems {
+    [self reloadListClearingItems:clearItems forceRefresh:NO];
+}
+
+- (void)reloadListClearingItems:(BOOL)clearItems
+                   forceRefresh:(BOOL)forceRefresh {
     NSUInteger requestSequence = ++self.listRequestSequence;
     CilpConfig *config = [CilpConfig sharedConfig];
 
-    self.navigationItem.title = config.cloudEnabled ? @"云端剪切板" : @"本地剪切板";
+    if (!config.hideListTitle) {
+        self.navigationItem.title = config.cloudEnabled ? @"云端剪切板" : @"本地剪切板";
+    }
     self.refreshControl.enabled = config.cloudEnabled;
 
     if (!config.cloudEnabled) {
@@ -219,7 +369,7 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
     [self updateInterface];
 
     __weak CilpManagerViewController *weakSelf = self;
-    [[CilpAPIClient sharedClient] fetchListWithCompletion:^(NSArray<NSString *> *items, NSError *error) {
+    [[CilpAPIClient sharedClient] fetchListForcingRefresh:forceRefresh completion:^(NSArray<NSString *> *items, NSError *error) {
         CilpManagerViewController *strongSelf = weakSelf;
         if (!strongSelf || requestSequence != strongSelf.listRequestSequence) return;
 
@@ -242,7 +392,9 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
 }
 
 - (void)updateInterface {
-    self.navigationItem.title = [self isCloudMode] ? @"云端剪切板" : @"本地剪切板";
+    self.navigationItem.title = [CilpConfig sharedConfig].hideListTitle
+        ? nil
+        : ([self isCloudMode] ? @"云端剪切板" : @"本地剪切板");
     [self.tableView reloadData];
 
     BOOL hasItems = self.items.count > 0;
@@ -270,12 +422,13 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
 #pragma mark - 操作
 
 - (void)handleRefresh {
-    [self reloadListClearingItems:NO];
+    [self reloadListClearingItems:NO forceRefresh:YES];
 }
 
 - (void)handleSettingsButton {
     CilpSettingsViewController *settings = [[CilpSettingsViewController alloc] init];
     if (self.navigationController) {
+        self.navigationController.navigationBarHidden = NO;
         [self.navigationController pushViewController:settings animated:YES];
     } else {
         [self presentViewController:settings animated:YES completion:nil];
@@ -289,7 +442,7 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
 
         CilpManagerViewController *strongSelf = weakSelf;
         if (success && strongSelf && [CilpConfig sharedConfig].cloudEnabled) {
-            [strongSelf reloadListClearingItems:NO];
+            [strongSelf reloadListClearingItems:NO forceRefresh:YES];
         }
     }];
 }
@@ -324,7 +477,10 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
     }
 
     [self applyTheme];
-    [self reloadListClearingItems:YES];
+    [self applyListTitleVisibility];
+    [self applyListTopSpacing];
+    [self refreshActionButtonsVisibility];
+    [self reloadListClearingItems:YES forceRefresh:NO];
 }
 
 - (void)localStoreDidChange:(NSNotification *)notification {
@@ -338,16 +494,54 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
     }
 
     if (![self isCloudMode]) {
-        [self reloadListClearingItems:NO];
+        [self reloadListClearingItems:NO forceRefresh:NO];
     }
 }
 
 #pragma mark - 主题
 
+- (void)applyListTitleVisibility {
+    BOOL hideTitle = [CilpConfig sharedConfig].hideListTitle && ![self sheetIsExpanded];
+    if (!hideTitle) {
+        self.navigationItem.title = [self isCloudMode] ? @"云端剪切板" : @"本地剪切板";
+    } else {
+        self.navigationItem.title = nil;
+    }
+    [self applyNavigationBarVisibilityForCurrentDetent];
+}
+
+- (void)applyListTopSpacing {
+    CilpConfig *config = [CilpConfig sharedConfig];
+    CGFloat spacing = config.listTopSpacing;
+
+    // 半屏隐藏标题/按钮时，列表顶部使用固定间距，不受“列表顶部间距”配置影响。
+    // 顶部渐变遮罩会让文本从该位置开始渐渐隐藏，而不是突然截断。
+    if (config.hideListTitle && ![self sheetIsExpanded]) {
+        spacing = -8.0;
+    }
+
+    self.tableView.contentInset = UIEdgeInsetsMake(spacing, 0.0, 0.0, 0.0);
+    self.tableView.scrollIndicatorInsets = self.tableView.contentInset;
+}
+
 - (void)applyTheme {
     BOOL darkTheme = [CilpConfig sharedConfig].darkTheme;
 
     [CilpTheme applyToViewController:self darkTheme:darkTheme];
+    UIColor *coverBackgroundColor = [CilpTheme backgroundForDarkTheme:darkTheme];
+    self.topCoverView.backgroundColor = [UIColor clearColor];
+    self.topGradientLayer.colors = @[
+        (id)[coverBackgroundColor colorWithAlphaComponent:0.96].CGColor,
+        (id)[coverBackgroundColor colorWithAlphaComponent:0.0].CGColor,
+    ];
+    for (UIView *subview in self.topCoverView.subviews) {
+        if ([subview isKindOfClass:[UIVisualEffectView class]]) {
+            UIVisualEffectView *blurView = (UIVisualEffectView *)subview;
+            blurView.effect = [UIBlurEffect effectWithStyle:
+                darkTheme ? UIBlurEffectStyleDark : UIBlurEffectStyleLight];
+            blurView.alpha = 0.12;
+        }
+    }
     self.tableView.backgroundColor = [CilpTheme backgroundForDarkTheme:darkTheme];
     self.tableView.separatorColor = [CilpTheme separatorForDarkTheme:darkTheme];
     self.tableView.indicatorStyle = darkTheme ? UIScrollViewIndicatorStyleWhite : UIScrollViewIndicatorStyleBlack;
@@ -423,7 +617,7 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView
     trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     (void)tableView;
-    if ([self isCloudMode]) return nil;
+    if (indexPath.row >= (NSInteger)self.items.count) return nil;
 
     __weak CilpManagerViewController *weakSelf = self;
     UIContextualAction *deleteAction = [UIContextualAction
@@ -433,14 +627,66 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
         (void)action;
         (void)sourceView;
         CilpManagerViewController *strongSelf = weakSelf;
-        BOOL removed = NO;
-        if (strongSelf && indexPath.row < (NSInteger)strongSelf.items.count) {
-            removed = [[CilpLocalStore sharedStore] removeTextAtIndex:(NSUInteger)indexPath.row];
+        if (!strongSelf || indexPath.row >= (NSInteger)strongSelf.items.count) {
+            completionHandler(NO);
+            return;
+        }
+
+        UIImpactFeedbackGenerator *generator =
+            [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+        [generator prepare];
+
+        if (![strongSelf isCloudMode]) {
+            BOOL removed = [[CilpLocalStore sharedStore] removeTextAtIndex:(NSUInteger)indexPath.row];
             if (removed) {
+                [strongSelf.tableView performBatchUpdates:^{
+                    NSMutableArray<NSString *> *items = [strongSelf.items mutableCopy];
+                    if (indexPath.row < (NSInteger)items.count) [items removeObjectAtIndex:(NSUInteger)indexPath.row];
+                    strongSelf.items = [items copy];
+                    [strongSelf.tableView deleteRowsAtIndexPaths:@[indexPath]
+                                               withRowAnimation:UITableViewRowAnimationFade];
+                } completion:^(BOOL finished) {
+                    (void)finished;
+                    [strongSelf updateInterface];
+                }];
+                [generator impactOccurred];
                 [CilpToast showMessage:@"已删除"];
             }
+            completionHandler(removed);
+            return;
         }
-        completionHandler(removed);
+
+        NSUInteger index = (NSUInteger)indexPath.row;
+        [[CilpAPIClient sharedClient] deleteItemAtIndex:index
+                                            completion:^(NSInteger statusCode, NSString *message, NSError *error) {
+            (void)statusCode;
+            CilpManagerViewController *current = weakSelf;
+            if (!current) {
+                completionHandler(NO);
+                return;
+            }
+            if (error) {
+                [CilpToast showMessage:error.localizedDescription ?: @"删除失败"];
+                completionHandler(NO);
+                return;
+            }
+
+            [current.tableView performBatchUpdates:^{
+                NSMutableArray<NSString *> *items = [current.items mutableCopy];
+                if (index < items.count) {
+                    [items removeObjectAtIndex:index];
+                    current.items = [items copy];
+                    [current.tableView deleteRowsAtIndexPaths:@[indexPath]
+                                            withRowAnimation:UITableViewRowAnimationFade];
+                }
+            } completion:^(BOOL finished) {
+                (void)finished;
+                [current updateInterface];
+            }];
+            [generator impactOccurred];
+            [CilpToast showMessage:message.length > 0 ? message : @"已删除"];
+            completionHandler(YES);
+        }];
     }];
     deleteAction.backgroundColor = [CilpTheme destructiveColor];
     deleteAction.image = [[UIImage systemImageNamed:@"trash"]

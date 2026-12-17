@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -23,6 +24,11 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, assign, readonly) BOOL autoCloseAfterCopy;
 @property (nonatomic, assign, readonly) BOOL showKeyboardAfterCopy;
 @property (nonatomic, assign, readonly) BOOL darkTheme;
+@property (nonatomic, copy, readonly) NSString *triggerIconName;
+@property (nonatomic, assign, readonly) BOOL hideActionButtons;
+@property (nonatomic, assign, readonly) CGFloat listTopSpacing;
+@property (nonatomic, assign, readonly) BOOL hideListTitle;
+@property (nonatomic, assign, readonly) CGFloat headerButtonSpacing;
 
 + (instancetype)sharedConfig;
 
@@ -38,7 +44,12 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
                  headerValue:(nullable NSString *)headerValue
          autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
       showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
-                   darkTheme:(BOOL)darkTheme;
+                   darkTheme:(BOOL)darkTheme
+               triggerIconName:(nullable NSString *)triggerIconName
+             hideActionButtons:(BOOL)hideActionButtons
+               listTopSpacing:(CGFloat)listTopSpacing
+               hideListTitle:(BOOL)hideListTitle
+          headerButtonSpacing:(CGFloat)headerButtonSpacing;
 
 - (nullable NSURL *)endpointURLForPath:(NSString *)path
                                  error:(NSError * _Nullable * _Nullable)error;

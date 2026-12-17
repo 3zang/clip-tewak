@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface CilpManagerViewController : UIViewController
+@interface CilpManagerViewController : UIViewController <UISheetPresentationControllerDelegate>
 
 @end
 

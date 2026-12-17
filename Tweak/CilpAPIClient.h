@@ -10,7 +10,12 @@ typedef void (^CilpAddCompletion)(NSInteger statusCode, NSString * _Nullable mes
 + (instancetype)sharedClient;
 
 - (void)fetchListWithCompletion:(CilpListCompletion)completion;
+- (void)fetchListForcingRefresh:(BOOL)forceRefresh
+                     completion:(CilpListCompletion)completion;
 - (void)addText:(NSString *)text completion:(CilpAddCompletion)completion;
+- (void)deleteItemAtIndex:(NSUInteger)index
+               completion:(CilpAddCompletion)completion;
+- (void)invalidateListCache;
 
 @end
 
