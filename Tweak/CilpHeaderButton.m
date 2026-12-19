@@ -236,6 +236,7 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
 @property (nonatomic, assign) BOOL cilp_pendingSingleTap;
 @property (nonatomic, assign) BOOL cilp_secondTapInProgress;
 @property (nonatomic, assign) NSUInteger cilp_singleTapGeneration;
+@property (nonatomic, assign) NSUInteger cilp_iconAnimationGeneration;
 
 - (void)cilp_applyChromeFromReference:(UIView * _Nullable)reference;
 @end
@@ -391,11 +392,58 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
     self.cilp_secondTapInProgress = NO;
 }
 
+// 双击图标的动画：图标弹性放大回弹，先给一个即时反馈；导入成功后再短暂变成对勾。
+- (void)cilp_playDoubleTapAnimation {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    UIView *iconView = self.imageView;
+    if (!iconView) return;
+
+    [iconView.layer removeAnimationForKey:@"cilpDoubleTapPop"];
+    CAKeyframeAnimation *pop = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    pop.values = @[@1.0, @1.35, @0.88, @1.08, @1.0];
+    pop.keyTimes = @[@0.0, @0.32, @0.58, @0.8, @1.0];
+    pop.duration = 0.45;
+    pop.timingFunctions = @[
+        [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut],
+        [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
+        [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut],
+        [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut],
+    ];
+    [iconView.layer addAnimation:pop forKey:@"cilpDoubleTapPop"];
+}
+
+- (void)cilp_showImportSuccessIcon {
+    UIImage *originalImage = [self imageForState:UIControlStateNormal];
+    UIImageSymbolConfiguration *configuration =
+        [UIImageSymbolConfiguration configurationWithPointSize:14.0
+                                                        weight:UIImageSymbolWeightSemibold];
+    UIImage *checkmark = [[UIImage systemImageNamed:@"checkmark.circle.fill"
+                                  withConfiguration:configuration]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    if (!checkmark) return;
+
+    NSUInteger generation = ++self.cilp_iconAnimationGeneration;
+    [self setImage:checkmark forState:UIControlStateNormal];
+    [self cilp_playDoubleTapAnimation];
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        CilpClipboardButton *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.cilp_iconAnimationGeneration != generation) return;
+        [strongSelf setImage:originalImage forState:UIControlStateNormal];
+    });
+}
+
 - (void)cilp_doubleTapped {
+    [self cilp_playDoubleTapAnimation];
+    __weak typeof(self) weakSelf = self;
     [[CilpClipboardImporter sharedImporter]
         importCurrentClipboardWithCompletion:^(BOOL success, NSString *message) {
-            (void)success;
             [CilpToast showMessage:message];
+            if (success) {
+                [weakSelf cilp_showImportSuccessIcon];
+            }
         }];
 }
 

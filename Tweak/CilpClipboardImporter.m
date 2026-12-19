@@ -8,10 +8,30 @@
 @interface CilpClipboardImporter ()
 
 @property (nonatomic, assign) BOOL importing;
+@property (nonatomic, strong) UINotificationFeedbackGenerator *feedbackGenerator;
+
+- (void)cilp_finishWithSuccess:(BOOL)success
+                       message:(NSString *)message
+                    completion:(CilpImportCompletion)completion;
 
 @end
 
 @implementation CilpClipboardImporter
+
+// 导入成功（本地保存 / 本地已存在 / 云端上传成功）统一在这里触发触感反馈，
+// 面板内导入按钮和双击入口图标两个入口都会生效。
+- (void)cilp_finishWithSuccess:(BOOL)success
+                       message:(NSString *)message
+                    completion:(CilpImportCompletion)completion {
+    if (success) {
+        if (!self.feedbackGenerator) {
+            self.feedbackGenerator = [[UINotificationFeedbackGenerator alloc] init];
+        }
+        [self.feedbackGenerator notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [self.feedbackGenerator prepare];
+    }
+    if (completion) completion(success, message);
+}
 
 + (instancetype)sharedImporter {
     static CilpClipboardImporter *sharedImporter;
@@ -31,14 +51,19 @@
     }
 
     if (self.importing) {
-        if (completion) completion(NO, @"正在导入，请稍候");
+        [self cilp_finishWithSuccess:NO message:@"正在导入，请稍候" completion:completion];
         return;
     }
+
+    if (!self.feedbackGenerator) {
+        self.feedbackGenerator = [[UINotificationFeedbackGenerator alloc] init];
+    }
+    [self.feedbackGenerator prepare];
 
     NSString *text = [UIPasteboard generalPasteboard].string;
     NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (![text isKindOfClass:[NSString class]] || text.length == 0 || trimmed.length == 0) {
-        if (completion) completion(NO, @"剪贴板中没有文本");
+        [self cilp_finishWithSuccess:NO message:@"剪贴板中没有文本" completion:completion];
         return;
     }
 
@@ -46,11 +71,11 @@
     if (!config.cloudEnabled) {
         CilpLocalAddResult result = [[CilpLocalStore sharedStore] addText:text];
         if (result == CilpLocalAddResultAdded) {
-            if (completion) completion(YES, @"已保存到本地");
+            [self cilp_finishWithSuccess:YES message:@"已保存到本地" completion:completion];
         } else if (result == CilpLocalAddResultDuplicate) {
-            if (completion) completion(YES, @"本地已存在，未重复保存");
+            [self cilp_finishWithSuccess:YES message:@"本地已存在，未重复保存" completion:completion];
         } else {
-            if (completion) completion(NO, @"剪贴板中没有文本");
+            [self cilp_finishWithSuccess:NO message:@"剪贴板中没有文本" completion:completion];
         }
         return;
     }
@@ -62,14 +87,14 @@
 
         if (error) {
             NSString *detail = error.localizedDescription.length > 0 ? error.localizedDescription : @"上传失败";
-            if (completion) completion(NO, detail);
+            [self cilp_finishWithSuccess:NO message:detail completion:completion];
             return;
         }
 
         NSString *serverMessage = message.length > 0 ? message : @"操作成功";
-        if (completion) {
-            completion(YES, [NSString stringWithFormat:@"已上传到云端：%@", serverMessage]);
-        }
+        [self cilp_finishWithSuccess:YES
+                             message:[NSString stringWithFormat:@"已上传到云端：%@", serverMessage]
+                          completion:completion];
     }];
 }
 
