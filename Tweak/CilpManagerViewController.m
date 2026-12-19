@@ -155,9 +155,184 @@ static BOOL CilpPasteTextIntoEditableView(UIView *view, NSString *text) {
     return NO;
 }
 
-static void CilpAutoPasteText(UIViewController *controller, NSString *text, NSUInteger attempt) {
+// MARK: - 自动发送
+
+// 发送按钮没有统一的类名，只能按标题/无障碍标签/标识识别，再用与输入框的位置关系收窄，
+// 避免点到页面上其它「发送」入口（如分享面板的发送给朋友）。
+static NSInteger CilpSendCandidateScore(UIView *view) {
+    NSString *identifier = view.accessibilityIdentifier ?: @"";
+    if ([identifier hasPrefix:@"Cilp"]) return -1;
+    if ([view isKindOfClass:[UIControl class]] && !((UIControl *)view).enabled) return -1;
+
+    NSString *label = view.accessibilityLabel ?: @"";
+    NSString *title = @"";
+    if ([view isKindOfClass:[UIButton class]]) {
+        title = [(UIButton *)view titleForState:UIControlStateNormal] ?: @"";
+    }
+    if ([label containsString:@"发送给"] || [title containsString:@"发送给"]) return -1;
+
+    if ([label isEqualToString:@"发送"] || [title isEqualToString:@"发送"] ||
+        [label isEqualToString:@"Send"] || [title isEqualToString:@"Send"]) {
+        return 100;
+    }
+    if ([label hasPrefix:@"发送"] || [title hasPrefix:@"发送"]) return 80;
+    NSString *lowerIdentifier = identifier.lowercaseString;
+    if ([lowerIdentifier containsString:@"send"]) return 70;
+    if ([label containsString:@"发送"] || [title containsString:@"发送"]) return 60;
+    return -1;
+}
+
+static void CilpCollectSendCandidates(UIView *view,
+                                      UIView *input,
+                                      CGRect inputFrame,
+                                      NSUInteger depth,
+                                      NSInteger bonus,
+                                      BOOL checkGeometry,
+                                      NSMutableArray<NSDictionary *> *candidates) {
+    if (!view || depth > 32 || view == input) return;
+    if (view.hidden || view.alpha <= 0.01 || CGRectIsEmpty(view.bounds)) return;
+    if (checkGeometry && view.window == nil) return;
+
+    NSInteger score = CilpSendCandidateScore(view);
+    if (score >= 0) {
+        BOOL geometryOK = YES;
+        CGFloat verticalDistance = 0;
+        if (checkGeometry) {
+            CGRect frame = [view convertRect:view.bounds toView:nil];
+            verticalDistance = fabs(CGRectGetMidY(frame) - CGRectGetMidY(inputFrame));
+            // 发送按钮通常与输入框同栏、在输入框右侧；离太远或在左侧的多半不是它。
+            geometryOK = CGRectIntersectsRect(frame, view.window.bounds) &&
+                         verticalDistance <= 100.0 &&
+                         CGRectGetMidX(frame) >= CGRectGetMidX(inputFrame) - 20.0 &&
+                         frame.size.width >= 18.0 && frame.size.height >= 18.0;
+        }
+        if (geometryOK) {
+            [candidates addObject:@{
+                @"view": view,
+                @"score": @(score + bonus - (NSInteger)(verticalDistance / 4.0)),
+            }];
+            return; // 候选内部的子视图不再重复收集
+        }
+    }
+    for (UIView *subview in view.subviews) {
+        CilpCollectSendCandidates(subview, input, inputFrame, depth + 1,
+                                  bonus, checkGeometry, candidates);
+    }
+}
+
+static UIView *CilpFindSendButton(UIViewController *controller, UIView *input) {
+    if (!input) return nil;
+    CGRect inputFrame = [input convertRect:input.bounds toView:nil];
+    NSMutableArray<NSDictionary *> *candidates = [NSMutableArray array];
+
+    // 输入框的键盘附件栏最可信，其次 presenter 页面，最后当前窗口。
+    UIView *accessory = nil;
+    if ([input isKindOfClass:[UITextView class]]) {
+        accessory = ((UITextView *)input).inputAccessoryView;
+    } else if ([input isKindOfClass:[UITextField class]]) {
+        accessory = ((UITextField *)input).inputAccessoryView;
+    }
+    if (accessory) {
+        CilpCollectSendCandidates(accessory, input, inputFrame, 0, 30, NO, candidates);
+    }
+    if (controller && controller.isViewLoaded) {
+        CilpCollectSendCandidates(controller.view, input, inputFrame, 0, 20, YES, candidates);
+    }
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (controller && window == controller.view.window) continue;
+            CilpCollectSendCandidates(window, input, inputFrame, 0,
+                                      window.isKeyWindow ? 10 : 0, YES, candidates);
+        }
+    }
+
+    UIView *best = nil;
+    NSInteger bestScore = NSIntegerMin;
+    for (NSDictionary *candidate in candidates) {
+        NSInteger score = [candidate[@"score"] integerValue];
+        if (score > bestScore) {
+            bestScore = score;
+            best = candidate[@"view"];
+        }
+    }
+    return best;
+}
+
+static BOOL CilpTapSendCandidate(UIView *view) {
+    UIView *current = view;
+    for (NSUInteger i = 0; i < 5 && current; i++) {
+        if ([current isKindOfClass:[UIControl class]] && ((UIControl *)current).enabled) {
+            [(UIControl *)current sendActionsForControlEvents:UIControlEventTouchUpInside];
+            return YES;
+        }
+        current = current.superview;
+    }
+    return [view accessibilityActivate];
+}
+
+static void CilpVerifyAutoSend(UIView *input, NSString *textBeforeSend) {
+    __weak UIView *weakInput = input;
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            UIView *strongInput = weakInput;
+            NSString *now = strongInput ? CilpTextOfEditableView(strongInput) : nil;
+            if (!now || now.length == 0 || ![now isEqualToString:textBeforeSend]) {
+                // 发送成功不弹提示，只有没确认发出时才提醒。
+            } else {
+                // 已点过发送但输入框没清空，不再重复点击以免发两遍。
+                [CilpToast showMessage:@"已尝试自动发送，请确认是否发出"];
+            }
+        });
+}
+
+static void CilpAutoSendComment(UIViewController *controller, UIView *input, NSUInteger attempt) {
+    NSString *textBeforeSend = CilpTextOfEditableView(input) ?: @"";
+    NSString *trimmed = [textBeforeSend stringByTrimmingCharactersInSet:
+        [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0) return;
+
+    UIView *sendButton = CilpFindSendButton(controller, input);
+    if (sendButton && CilpTapSendCandidate(sendButton)) {
+        CilpVerifyAutoSend(input, textBeforeSend);
+        return;
+    }
+
+    // 粘贴后发送按钮可能才出现/才可用，短暂重试；一旦点过就不再点，避免重复发送。
+    if (attempt >= 8) {
+        if ([input isKindOfClass:[UITextView class]] &&
+            ((UITextView *)input).returnKeyType == UIReturnKeySend) {
+            [(UITextView *)input insertText:@"\n"];
+            CilpVerifyAutoSend(input, textBeforeSend);
+            return;
+        }
+        [CilpToast showMessage:@"未找到发送按钮，请手动发送"];
+        return;
+    }
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            CilpAutoSendComment(controller, input, attempt + 1);
+        });
+}
+
+static void CilpAutoPasteText(UIViewController *controller,
+                              NSString *text,
+                              BOOL autoSend,
+                              NSUInteger attempt) {
     UIView *target = CilpFindAutoPasteTarget(controller);
     if (target && CilpPasteTextIntoEditableView(target, text)) {
+        if (autoSend) {
+            // 粘贴完成到自动发送的间隔由设置加减调节控制（0–8 秒，步进 0.5 秒，默认 0.5 秒）；
+            // 间隔为 0 时立即找发送按钮，找不到仍会短暂重试等它可用。
+            NSTimeInterval delay = [CilpConfig sharedConfig].autoSendDelay;
+            dispatch_after(
+                dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), ^{
+                    CilpAutoSendComment(controller, target, 0);
+                });
+        }
         return;
     }
     // 面板关闭、键盘弹出期间输入框可能还没就绪，短暂重试几次再放弃。
@@ -168,7 +343,7 @@ static void CilpAutoPasteText(UIViewController *controller, NSString *text, NSUI
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
-            CilpAutoPasteText(controller, text, attempt + 1);
+            CilpAutoPasteText(controller, text, autoSend, attempt + 1);
         });
 }
 
@@ -701,10 +876,11 @@ static void CilpAutoPasteText(UIViewController *controller, NSString *text, NSUI
     NSString *text = self.items[(NSUInteger)indexPath.row];
     [UIPasteboard generalPasteboard].string = text;
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    [CilpToast showMessage:@"已复制到剪贴板"];
 
     CilpConfig *config = [CilpConfig sharedConfig];
-    BOOL shouldAutoPaste = config.autoPasteAfterCopy;
+    BOOL shouldAutoSend = config.autoSendAfterPaste;
+    // 自动发送包含自动粘贴，只开这一个开关也能完成复制→粘贴→发送。
+    BOOL shouldAutoPaste = config.autoPasteAfterCopy || shouldAutoSend;
     // 自动粘贴本身就包含关闭浮窗 + 唤出键盘，不需要再叠加另外两个开关。
     BOOL shouldShowKeyboard = config.showKeyboardAfterCopy || shouldAutoPaste;
     BOOL shouldClose = config.autoCloseAfterCopy || shouldShowKeyboard;
@@ -720,7 +896,7 @@ static void CilpAutoPasteText(UIViewController *controller, NSString *text, NSUI
                 dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
                 dispatch_get_main_queue(), ^{
                     if (shouldAutoPaste) {
-                        CilpAutoPasteText(presenter, text, 0);
+                        CilpAutoPasteText(presenter, text, shouldAutoSend, 0);
                     } else {
                         CilpActivateKeyboardInViewController(presenter);
                     }

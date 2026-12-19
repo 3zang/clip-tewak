@@ -10,6 +10,8 @@ static NSString * const kCilpHeaderValueKey = @"com.oaife.cilptweak.headerValue"
 static NSString * const kCilpAutoCloseAfterCopyKey = @"com.oaife.cilptweak.autoCloseAfterCopy";
 static NSString * const kCilpShowKeyboardAfterCopyKey = @"com.oaife.cilptweak.showKeyboardAfterCopy";
 static NSString * const kCilpAutoPasteAfterCopyKey = @"com.oaife.cilptweak.autoPasteAfterCopy";
+static NSString * const kCilpAutoSendAfterPasteKey = @"com.oaife.cilptweak.autoSendAfterPaste";
+static NSString * const kCilpAutoSendDelayKey = @"com.oaife.cilptweak.autoSendDelay";
 static NSString * const kCilpDarkThemeKey = @"com.oaife.cilptweak.darkTheme";
 static NSString * const kCilpTriggerIconNameKey = @"com.oaife.cilptweak.triggerIconName";
 static NSString * const kCilpHideActionButtonsKey = @"com.oaife.cilptweak.hideActionButtons";
@@ -51,6 +53,8 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpAutoCloseAfterCopyKey: @NO,
             kCilpShowKeyboardAfterCopyKey: @NO,
             kCilpAutoPasteAfterCopyKey: @NO,
+            kCilpAutoSendAfterPasteKey: @NO,
+            kCilpAutoSendDelayKey: @0.5,
             kCilpDarkThemeKey: @YES,
             kCilpTriggerIconNameKey: @"",
             kCilpHideActionButtonsKey: @NO,
@@ -92,6 +96,18 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 
 - (BOOL)autoPasteAfterCopy {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpAutoPasteAfterCopyKey];
+}
+
+- (BOOL)autoSendAfterPaste {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpAutoSendAfterPasteKey];
+}
+
+- (NSTimeInterval)autoSendDelay {
+    NSTimeInterval value = [[NSUserDefaults standardUserDefaults] doubleForKey:kCilpAutoSendDelayKey];
+    if (!isfinite(value)) return 0.5;
+    if (value < 0.0) value = 0.0;
+    if (value > 8.0) value = 8.0;
+    return round(value * 2.0) / 2.0;
 }
 
 - (BOOL)darkTheme {
@@ -197,6 +213,8 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
          autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
       showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
         autoPasteAfterCopy:(BOOL)autoPasteAfterCopy
+        autoSendAfterPaste:(BOOL)autoSendAfterPaste
+             autoSendDelay:(NSTimeInterval)autoSendDelay
                    darkTheme:(BOOL)darkTheme
                triggerIconName:(NSString *)triggerIconName
              hideActionButtons:(BOOL)hideActionButtons
@@ -212,6 +230,12 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
     [defaults setBool:autoCloseAfterCopy forKey:kCilpAutoCloseAfterCopyKey];
     [defaults setBool:showKeyboardAfterCopy forKey:kCilpShowKeyboardAfterCopyKey];
     [defaults setBool:autoPasteAfterCopy forKey:kCilpAutoPasteAfterCopyKey];
+    [defaults setBool:autoSendAfterPaste forKey:kCilpAutoSendAfterPasteKey];
+    if (!isfinite(autoSendDelay)) autoSendDelay = 0.5;
+    if (autoSendDelay < 0.0) autoSendDelay = 0.0;
+    if (autoSendDelay > 8.0) autoSendDelay = 8.0;
+    autoSendDelay = round(autoSendDelay * 2.0) / 2.0;
+    [defaults setDouble:autoSendDelay forKey:kCilpAutoSendDelayKey];
     NSString *iconName = CilpTrimmedString(triggerIconName);
     if (iconName.length > 0 && ![UIImage systemImageNamed:iconName]) {
         iconName = @"";

@@ -81,6 +81,11 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UISwitch *autoCloseSwitch;
 @property (nonatomic, strong) UISwitch *showKeyboardSwitch;
 @property (nonatomic, strong) UISwitch *autoPasteSwitch;
+@property (nonatomic, strong) UISwitch *autoSendSwitch;
+@property (nonatomic, assign) NSTimeInterval autoSendDelayValue;
+@property (nonatomic, strong) UILabel *autoSendDelayValueLabel;
+@property (nonatomic, strong) UIButton *autoSendDelayMinusButton;
+@property (nonatomic, strong) UIButton *autoSendDelayPlusButton;
 @property (nonatomic, strong) UISwitch *darkThemeSwitch;
 @property (nonatomic, strong) UISwitch *hideActionButtonsSwitch;
 @property (nonatomic, strong) UISwitch *hideListTitleSwitch;
@@ -94,6 +99,10 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UIButton *headerButtonSpacingPlusButton;
 @property (nonatomic, strong) UILabel *cloudConfigTitleLabel;
 @property (nonatomic, strong) UIView *cloudConfigCard;
+@property (nonatomic, strong) UIView *headerNameGroup;
+@property (nonatomic, strong) UIView *headerValueGroup;
+@property (nonatomic, strong) UIButton *headerExpandButton;
+@property (nonatomic, assign) BOOL headerFieldsExpanded;
 @property (nonatomic, strong) UILabel *cloudConfigFooterLabel;
 @property (nonatomic, strong, nullable) UIBarButtonItem *saveButtonItem;
 @property (nonatomic, strong, nullable) UIButton *githubButton;
@@ -197,6 +206,9 @@ static UIImage *CilpGitHubIcon(void) {
     self.autoPasteSwitch = [[UISwitch alloc] init];
     self.autoPasteSwitch.accessibilityLabel = @"自动粘贴";
 
+    self.autoSendSwitch = [[UISwitch alloc] init];
+    self.autoSendSwitch.accessibilityLabel = @"自动发送";
+
     self.darkThemeSwitch = [[UISwitch alloc] init];
     self.darkThemeSwitch.accessibilityLabel = @"深色主题";
     [self.darkThemeSwitch addTarget:self
@@ -216,6 +228,8 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *showKeyboardRow = [self cilp_makeSwitchRowWithTitle:@"复制后关闭当前页面并唤出键盘"
                                                         toggle:self.showKeyboardSwitch];
     UIView *autoPasteRow = [self cilp_makeSwitchRowWithTitle:@"自动粘贴" toggle:self.autoPasteSwitch];
+    UIView *autoSendRow = [self cilp_makeSwitchRowWithTitle:@"自动发送" toggle:self.autoSendSwitch];
+    UIView *autoSendDelayRow = [self cilp_makeAutoSendDelayRow];
     UIView *darkThemeRow = [self cilp_makeSwitchRowWithTitle:@"深色主题" toggle:self.darkThemeSwitch];
     UIView *hideButtonsRow = [self cilp_makeSwitchRowWithTitle:@"隐藏操作按钮" toggle:self.hideActionButtonsSwitch];
     UIView *hideTitleRow = [self cilp_makeSwitchRowWithTitle:@"隐藏顶部标题" toggle:self.hideListTitleSwitch];
@@ -227,6 +241,8 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *separator4 = [self cilp_makeSeparator];
     UIView *separator5 = [self cilp_makeSeparator];
     UIView *separator6 = [self cilp_makeSeparator];
+    UIView *separator7 = [self cilp_makeSeparator];
+    UIView *separator8 = [self cilp_makeSeparator];
 
     UIStackView *behaviorStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         autoCloseRow,
@@ -234,6 +250,10 @@ static UIImage *CilpGitHubIcon(void) {
         showKeyboardRow,
         separator6,
         autoPasteRow,
+        separator7,
+        autoSendRow,
+        separator8,
+        autoSendDelayRow,
         separator2,
         darkThemeRow,
         separator3,
@@ -256,7 +276,7 @@ static UIImage *CilpGitHubIcon(void) {
         [behaviorStack.trailingAnchor constraintEqualToAnchor:behaviorCard.trailingAnchor],
     ]];
     [self.contentStack addArrangedSubview:behaviorCard];
-    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
+    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；开启自动发送后，粘贴完成会自动点击发送按钮发出该评论（包含自动粘贴），自动发送间隔可调 0–8 秒；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
                afterView:behaviorCard];
 
     [self cilp_addSectionTitle:@"自定义入口图标"];
@@ -265,7 +285,7 @@ static UIImage *CilpGitHubIcon(void) {
                                                              keyboardType:UIKeyboardTypeDefault];
     self.triggerIconField.placeholder = @"text.append";
     self.triggerIconField.returnKeyType = UIReturnKeyDone;
-    UIView *triggerIconGroup = [self cilp_makeFieldGroupWithTitle:@"入口图标" field:self.triggerIconField];
+    UIView *triggerIconGroup = [self cilp_makeFieldRowWithTitle:@"入口图标" field:self.triggerIconField];
     UIView *triggerIconCard = [self cilp_makeCard];
     [self cilp_addSingleView:triggerIconGroup toCard:triggerIconCard];
     [self.contentStack addArrangedSubview:triggerIconCard];
@@ -297,41 +317,10 @@ static UIImage *CilpGitHubIcon(void) {
                             forControlEvents:UIControlEventTouchUpInside];
     self.listTopSpacingPlusButton.accessibilityLabel = @"增大列表顶部间距";
 
-    UIView *listSpacingRow = [[UIView alloc] init];
-    listSpacingRow.translatesAutoresizingMaskIntoConstraints = NO;
-    [listSpacingRow addSubview:self.listTopSpacingMinusButton];
-    [listSpacingRow addSubview:self.listTopSpacingLabel];
-    [listSpacingRow addSubview:self.listTopSpacingPlusButton];
-    [NSLayoutConstraint activateConstraints:@[
-        [listSpacingRow.heightAnchor constraintEqualToConstant:44.0],
-        [self.listTopSpacingMinusButton.leadingAnchor constraintEqualToAnchor:listSpacingRow.leadingAnchor constant:8.0],
-        [self.listTopSpacingMinusButton.centerYAnchor constraintEqualToAnchor:listSpacingRow.centerYAnchor],
-        [self.listTopSpacingMinusButton.widthAnchor constraintEqualToConstant:36.0],
-        [self.listTopSpacingMinusButton.heightAnchor constraintEqualToConstant:36.0],
-        [self.listTopSpacingLabel.leadingAnchor constraintEqualToAnchor:self.listTopSpacingMinusButton.trailingAnchor constant:8.0],
-        [self.listTopSpacingLabel.trailingAnchor constraintEqualToAnchor:self.listTopSpacingPlusButton.leadingAnchor constant:-8.0],
-        [self.listTopSpacingLabel.centerYAnchor constraintEqualToAnchor:listSpacingRow.centerYAnchor],
-        [self.listTopSpacingPlusButton.trailingAnchor constraintEqualToAnchor:listSpacingRow.trailingAnchor constant:-8.0],
-        [self.listTopSpacingPlusButton.centerYAnchor constraintEqualToAnchor:listSpacingRow.centerYAnchor],
-        [self.listTopSpacingPlusButton.widthAnchor constraintEqualToConstant:36.0],
-        [self.listTopSpacingPlusButton.heightAnchor constraintEqualToConstant:36.0],
-    ]];
-
-    UILabel *listSpacingTitleLabel = CilpSettingsLabel(@"列表顶部间距", [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium]);
-    [self.primaryLabels addObject:listSpacingTitleLabel];
-    UIView *listSpacingGroup = [[UIView alloc] init];
-    listSpacingGroup.translatesAutoresizingMaskIntoConstraints = NO;
-    [listSpacingGroup addSubview:listSpacingTitleLabel];
-    [listSpacingGroup addSubview:listSpacingRow];
-    [NSLayoutConstraint activateConstraints:@[
-        [listSpacingTitleLabel.topAnchor constraintEqualToAnchor:listSpacingGroup.topAnchor],
-        [listSpacingTitleLabel.leadingAnchor constraintEqualToAnchor:listSpacingGroup.leadingAnchor],
-        [listSpacingTitleLabel.trailingAnchor constraintEqualToAnchor:listSpacingGroup.trailingAnchor],
-        [listSpacingRow.topAnchor constraintEqualToAnchor:listSpacingTitleLabel.bottomAnchor constant:8.0],
-        [listSpacingRow.leadingAnchor constraintEqualToAnchor:listSpacingGroup.leadingAnchor],
-        [listSpacingRow.trailingAnchor constraintEqualToAnchor:listSpacingGroup.trailingAnchor],
-        [listSpacingRow.bottomAnchor constraintEqualToAnchor:listSpacingGroup.bottomAnchor],
-    ]];
+    UIView *listSpacingGroup = [self cilp_makeStepperRowWithTitle:@"列表顶部间距"
+                                                     minusButton:self.listTopSpacingMinusButton
+                                                      valueLabel:self.listTopSpacingLabel
+                                                      plusButton:self.listTopSpacingPlusButton];
 
     UIView *listTopSpacingCard = [self cilp_makeCard];
     [self cilp_addSingleView:listSpacingGroup toCard:listTopSpacingCard];
@@ -364,41 +353,10 @@ static UIImage *CilpGitHubIcon(void) {
                                 forControlEvents:UIControlEventTouchUpInside];
     self.headerButtonSpacingPlusButton.accessibilityLabel = @"增大入口图标间距";
 
-    UIView *spacingRow = [[UIView alloc] init];
-    spacingRow.translatesAutoresizingMaskIntoConstraints = NO;
-    [spacingRow addSubview:self.headerButtonSpacingMinusButton];
-    [spacingRow addSubview:self.headerButtonSpacingLabel];
-    [spacingRow addSubview:self.headerButtonSpacingPlusButton];
-    [NSLayoutConstraint activateConstraints:@[
-        [spacingRow.heightAnchor constraintEqualToConstant:44.0],
-        [self.headerButtonSpacingMinusButton.leadingAnchor constraintEqualToAnchor:spacingRow.leadingAnchor constant:8.0],
-        [self.headerButtonSpacingMinusButton.centerYAnchor constraintEqualToAnchor:spacingRow.centerYAnchor],
-        [self.headerButtonSpacingMinusButton.widthAnchor constraintEqualToConstant:36.0],
-        [self.headerButtonSpacingMinusButton.heightAnchor constraintEqualToConstant:36.0],
-        [self.headerButtonSpacingLabel.leadingAnchor constraintEqualToAnchor:self.headerButtonSpacingMinusButton.trailingAnchor constant:8.0],
-        [self.headerButtonSpacingLabel.trailingAnchor constraintEqualToAnchor:self.headerButtonSpacingPlusButton.leadingAnchor constant:-8.0],
-        [self.headerButtonSpacingLabel.centerYAnchor constraintEqualToAnchor:spacingRow.centerYAnchor],
-        [self.headerButtonSpacingPlusButton.trailingAnchor constraintEqualToAnchor:spacingRow.trailingAnchor constant:-8.0],
-        [self.headerButtonSpacingPlusButton.centerYAnchor constraintEqualToAnchor:spacingRow.centerYAnchor],
-        [self.headerButtonSpacingPlusButton.widthAnchor constraintEqualToConstant:36.0],
-        [self.headerButtonSpacingPlusButton.heightAnchor constraintEqualToConstant:36.0],
-    ]];
-
-    UILabel *spacingTitleLabel = CilpSettingsLabel(@"入口图标间距", [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium]);
-    [self.primaryLabels addObject:spacingTitleLabel];
-    UIView *spacingGroup = [[UIView alloc] init];
-    spacingGroup.translatesAutoresizingMaskIntoConstraints = NO;
-    [spacingGroup addSubview:spacingTitleLabel];
-    [spacingGroup addSubview:spacingRow];
-    [NSLayoutConstraint activateConstraints:@[
-        [spacingTitleLabel.topAnchor constraintEqualToAnchor:spacingGroup.topAnchor],
-        [spacingTitleLabel.leadingAnchor constraintEqualToAnchor:spacingGroup.leadingAnchor],
-        [spacingTitleLabel.trailingAnchor constraintEqualToAnchor:spacingGroup.trailingAnchor],
-        [spacingRow.topAnchor constraintEqualToAnchor:spacingTitleLabel.bottomAnchor constant:8.0],
-        [spacingRow.leadingAnchor constraintEqualToAnchor:spacingGroup.leadingAnchor],
-        [spacingRow.trailingAnchor constraintEqualToAnchor:spacingGroup.trailingAnchor],
-        [spacingRow.bottomAnchor constraintEqualToAnchor:spacingGroup.bottomAnchor],
-    ]];
+    UIView *spacingGroup = [self cilp_makeStepperRowWithTitle:@"入口图标间距"
+                                                  minusButton:self.headerButtonSpacingMinusButton
+                                                   valueLabel:self.headerButtonSpacingLabel
+                                                   plusButton:self.headerButtonSpacingPlusButton];
 
     UIView *spacingCard = [self cilp_makeCard];
     [self cilp_addSingleView:spacingGroup toCard:spacingCard];
@@ -437,13 +395,17 @@ static UIImage *CilpGitHubIcon(void) {
     self.headerValueField.returnKeyType = UIReturnKeyDone;
 
     UIView *serverGroup = [self cilp_makeFieldGroupWithTitle:@"服务器地址" field:self.serverField];
-    UIView *headerNameGroup = [self cilp_makeFieldGroupWithTitle:@"Header Key 名称" field:self.headerNameField];
-    UIView *headerValueGroup = [self cilp_makeFieldGroupWithTitle:@"Header Key 值" field:self.headerValueField];
+    self.headerNameGroup = [self cilp_makeFieldGroupWithTitle:@"Header Key 名称" field:self.headerNameField];
+    self.headerValueGroup = [self cilp_makeFieldGroupWithTitle:@"Header Key 值" field:self.headerValueField];
+    // Header 两个参数默认折叠，点服务器地址右侧的「展开」再显示。
+    self.headerFieldsExpanded = NO;
+    self.headerNameGroup.hidden = YES;
+    self.headerValueGroup.hidden = YES;
 
     UIStackView *fieldsStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         serverGroup,
-        headerNameGroup,
-        headerValueGroup,
+        self.headerNameGroup,
+        self.headerValueGroup,
     ]];
     fieldsStack.translatesAutoresizingMaskIntoConstraints = NO;
     fieldsStack.axis = UILayoutConstraintAxisVertical;
@@ -458,7 +420,7 @@ static UIImage *CilpGitHubIcon(void) {
         [fieldsStack.trailingAnchor constraintEqualToAnchor:self.cloudConfigCard.trailingAnchor constant:-16.0],
     ]];
     [self.contentStack addArrangedSubview:self.cloudConfigCard];
-    self.cloudConfigFooterLabel = [self cilp_addFooter:@"启用云端后填写；Header Key 名称和值可同时留空。"
+    self.cloudConfigFooterLabel = [self cilp_addFooter:@"启用云端后填写；Header 参数默认折叠，点「展开」填写，名称和值可同时留空。"
                                              afterView:self.cloudConfigCard];
 
 
@@ -560,6 +522,119 @@ static UIImage *CilpGitHubIcon(void) {
     return row;
 }
 
+// 与开关行一致的布局：左侧文本，右侧紧凑的加减调节，不占满整行。
+- (UIView *)cilp_makeStepperRowWithTitle:(NSString *)title
+                             minusButton:(UIButton *)minusButton
+                              valueLabel:(UILabel *)valueLabel
+                              plusButton:(UIButton *)plusButton {
+    UIView *row = [[UIView alloc] init];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *label = CilpSettingsLabel(title, [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular]);
+    [self.primaryLabels addObject:label];
+
+    [row addSubview:label];
+    [row addSubview:minusButton];
+    [row addSubview:valueLabel];
+    [row addSubview:plusButton];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:52.0],
+        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16.0],
+        [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [label.trailingAnchor constraintLessThanOrEqualToAnchor:minusButton.leadingAnchor constant:-12.0],
+        [minusButton.widthAnchor constraintEqualToConstant:36.0],
+        [minusButton.heightAnchor constraintEqualToConstant:36.0],
+        [minusButton.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [minusButton.trailingAnchor constraintEqualToAnchor:valueLabel.leadingAnchor constant:-4.0],
+        [valueLabel.widthAnchor constraintEqualToConstant:52.0],
+        [valueLabel.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [valueLabel.trailingAnchor constraintEqualToAnchor:plusButton.leadingAnchor constant:-4.0],
+        [plusButton.widthAnchor constraintEqualToConstant:36.0],
+        [plusButton.heightAnchor constraintEqualToConstant:36.0],
+        [plusButton.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16.0],
+        [plusButton.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+    ]];
+
+    return row;
+}
+
+// 与开关行一致的布局：左侧文本，右侧紧凑输入框，不占满整行。
+- (UIView *)cilp_makeFieldRowWithTitle:(NSString *)title field:(UITextField *)field {
+    UIView *row = [[UIView alloc] init];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *label = CilpSettingsLabel(title, [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular]);
+    [self.primaryLabels addObject:label];
+    [self.textFields addObject:field];
+    field.textAlignment = NSTextAlignmentRight;
+
+    [row addSubview:label];
+    [row addSubview:field];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:52.0],
+        [label.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:16.0],
+        [label.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [label.trailingAnchor constraintLessThanOrEqualToAnchor:field.leadingAnchor constant:-12.0],
+        [field.widthAnchor constraintEqualToConstant:120.0],
+        [field.heightAnchor constraintEqualToConstant:38.0],
+        [field.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-16.0],
+        [field.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+    ]];
+
+    return row;
+}
+
+- (UIView *)cilp_makeAutoSendDelayRow {
+    self.autoSendDelayValue = 0.5;
+    self.autoSendDelayValueLabel = CilpSettingsLabel(@"0.5 秒",
+        [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium]);
+    self.autoSendDelayValueLabel.textAlignment = NSTextAlignmentCenter;
+    self.autoSendDelayValueLabel.accessibilityLabel = @"自动发送间隔";
+    [self.primaryLabels addObject:self.autoSendDelayValueLabel];
+
+    self.autoSendDelayMinusButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.autoSendDelayMinusButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImage *minusImage = [[UIImage systemImageNamed:@"minus"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.autoSendDelayMinusButton setImage:minusImage forState:UIControlStateNormal];
+    [self.autoSendDelayMinusButton addTarget:self
+                                      action:@selector(cilp_decreaseAutoSendDelay)
+                            forControlEvents:UIControlEventTouchUpInside];
+    self.autoSendDelayMinusButton.accessibilityLabel = @"减小自动发送间隔";
+
+    self.autoSendDelayPlusButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.autoSendDelayPlusButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImage *plusImage = [[UIImage systemImageNamed:@"plus"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.autoSendDelayPlusButton setImage:plusImage forState:UIControlStateNormal];
+    [self.autoSendDelayPlusButton addTarget:self
+                                     action:@selector(cilp_increaseAutoSendDelay)
+                           forControlEvents:UIControlEventTouchUpInside];
+    self.autoSendDelayPlusButton.accessibilityLabel = @"增大自动发送间隔";
+
+    return [self cilp_makeStepperRowWithTitle:@"自动发送间隔"
+                                  minusButton:self.autoSendDelayMinusButton
+                                   valueLabel:self.autoSendDelayValueLabel
+                                   plusButton:self.autoSendDelayPlusButton];
+}
+
+- (void)cilp_updateAutoSendDelayLabel {
+    self.autoSendDelayValueLabel.text =
+        [NSString stringWithFormat:@"%.1f 秒", self.autoSendDelayValue];
+}
+
+- (void)cilp_decreaseAutoSendDelay {
+    self.autoSendDelayValue = MAX(0.0, self.autoSendDelayValue - 0.5);
+    [self cilp_updateAutoSendDelayLabel];
+}
+
+- (void)cilp_increaseAutoSendDelay {
+    self.autoSendDelayValue = MIN(8.0, self.autoSendDelayValue + 0.5);
+    [self cilp_updateAutoSendDelayLabel];
+}
+
 - (UIView *)cilp_makeSeparator {
     UIView *separator = [[UIView alloc] init];
     separator.translatesAutoresizingMaskIntoConstraints = NO;
@@ -608,10 +683,28 @@ static UIImage *CilpGitHubIcon(void) {
     [group addSubview:label];
     [group addSubview:field];
 
+    if ([title isEqualToString:@"服务器地址"]) {
+        self.headerExpandButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        self.headerExpandButton.translatesAutoresizingMaskIntoConstraints = NO;
+        [self cilp_updateHeaderExpandButtonTitle];
+        [self.headerExpandButton addTarget:self
+                                    action:@selector(cilp_toggleHeaderFields)
+                          forControlEvents:UIControlEventTouchUpInside];
+        [group addSubview:self.headerExpandButton];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.headerExpandButton.trailingAnchor constraintEqualToAnchor:group.trailingAnchor],
+            [self.headerExpandButton.centerYAnchor constraintEqualToAnchor:label.centerYAnchor],
+            [self.headerExpandButton.heightAnchor constraintEqualToConstant:28.0],
+            [label.trailingAnchor constraintLessThanOrEqualToAnchor:self.headerExpandButton.leadingAnchor constant:-12.0],
+        ]];
+    }
+
+    if (![title isEqualToString:@"服务器地址"]) {
+        [label.trailingAnchor constraintEqualToAnchor:group.trailingAnchor].active = YES;
+    }
     [NSLayoutConstraint activateConstraints:@[
         [label.topAnchor constraintEqualToAnchor:group.topAnchor],
         [label.leadingAnchor constraintEqualToAnchor:group.leadingAnchor],
-        [label.trailingAnchor constraintEqualToAnchor:group.trailingAnchor],
         [field.topAnchor constraintEqualToAnchor:label.bottomAnchor constant:8.0],
         [field.leadingAnchor constraintEqualToAnchor:group.leadingAnchor],
         [field.trailingAnchor constraintEqualToAnchor:group.trailingAnchor],
@@ -650,6 +743,9 @@ static UIImage *CilpGitHubIcon(void) {
     self.autoCloseSwitch.on = config.autoCloseAfterCopy;
     self.showKeyboardSwitch.on = config.showKeyboardAfterCopy;
     self.autoPasteSwitch.on = config.autoPasteAfterCopy;
+    self.autoSendSwitch.on = config.autoSendAfterPaste;
+    self.autoSendDelayValue = config.autoSendDelay;
+    [self cilp_updateAutoSendDelayLabel];
     self.darkThemeSwitch.on = config.darkTheme;
     self.triggerIconField.text = config.triggerIconName;
     self.listTopSpacingLabel.text = [NSString stringWithFormat:@"%.0f", config.listTopSpacing];
@@ -685,6 +781,49 @@ static UIImage *CilpGitHubIcon(void) {
             [self.view endEditing:YES];
         }
     }
+}
+
+- (void)cilp_updateHeaderExpandButtonTitle {
+    // 胶囊小标签样式：浅蓝底 + 蓝字 + 箭头，无下划线。
+    UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
+    configuration.title = self.headerFieldsExpanded ? @"收起" : @"展开";
+    UIImageSymbolConfiguration *symbolConfiguration =
+        [UIImageSymbolConfiguration configurationWithPointSize:10.0
+                                                        weight:UIImageSymbolWeightSemibold];
+    configuration.image = [UIImage systemImageNamed:
+        self.headerFieldsExpanded ? @"chevron.up" : @"chevron.down"
+                                  withConfiguration:symbolConfiguration];
+    configuration.imagePlacement = NSDirectionalRectEdgeTrailing;
+    configuration.imagePadding = 4.0;
+    configuration.contentInsets = NSDirectionalEdgeInsetsMake(5.0, 10.0, 5.0, 10.0);
+    configuration.baseForegroundColor = [UIColor systemBlueColor];
+    configuration.background.backgroundColor =
+        [[UIColor systemBlueColor] colorWithAlphaComponent:0.12];
+    configuration.background.cornerRadius = 14.0;
+    configuration.titleTextAttributesTransformer =
+        ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+            NSMutableDictionary<NSAttributedStringKey, id> *result = [incoming mutableCopy];
+            result[NSFontAttributeName] =
+                [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
+            return result;
+        };
+    self.headerExpandButton.configuration = configuration;
+    self.headerExpandButton.accessibilityLabel =
+        self.headerFieldsExpanded ? @"收起 Header 参数" : @"展开 Header 参数";
+}
+
+- (void)cilp_toggleHeaderFields {
+    self.headerFieldsExpanded = !self.headerFieldsExpanded;
+    if (!self.headerFieldsExpanded &&
+        (self.headerNameField.isFirstResponder || self.headerValueField.isFirstResponder)) {
+        [self.view endEditing:YES];
+    }
+    [self cilp_updateHeaderExpandButtonTitle];
+    [UIView animateWithDuration:0.25 animations:^{
+        self.headerNameGroup.hidden = !self.headerFieldsExpanded;
+        self.headerValueGroup.hidden = !self.headerFieldsExpanded;
+        [self.view layoutIfNeeded];
+    }];
 }
 
 - (void)cilp_cloudSwitchChanged {
@@ -787,6 +926,8 @@ static UIImage *CilpGitHubIcon(void) {
                                 autoCloseAfterCopy:self.autoCloseSwitch.isOn
                              showKeyboardAfterCopy:self.showKeyboardSwitch.isOn
                                autoPasteAfterCopy:self.autoPasteSwitch.isOn
+                               autoSendAfterPaste:self.autoSendSwitch.isOn
+                                autoSendDelay:self.autoSendDelayValue
                                           darkTheme:self.darkThemeSwitch.isOn
                                   triggerIconName:triggerIconName
                                 hideActionButtons:self.hideActionButtonsSwitch.isOn
@@ -858,6 +999,8 @@ static UIImage *CilpGitHubIcon(void) {
     self.listTopSpacingPlusButton.tintColor = buttonColor;
     self.headerButtonSpacingMinusButton.tintColor = buttonColor;
     self.headerButtonSpacingPlusButton.tintColor = buttonColor;
+    self.autoSendDelayMinusButton.tintColor = buttonColor;
+    self.autoSendDelayPlusButton.tintColor = buttonColor;
     for (UIView *separator in self.separators) {
         separator.backgroundColor = [CilpTheme separatorForDarkTheme:darkTheme];
     }
