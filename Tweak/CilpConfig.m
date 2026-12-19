@@ -7,8 +7,6 @@ static NSString * const kCilpCloudEnabledKey = @"com.oaife.cilptweak.cloudEnable
 static NSString * const kCilpServerURLKey = @"com.oaife.cilptweak.serverURL";
 static NSString * const kCilpHeaderNameKey = @"com.oaife.cilptweak.headerName";
 static NSString * const kCilpHeaderValueKey = @"com.oaife.cilptweak.headerValue";
-static NSString * const kCilpAutoCloseAfterCopyKey = @"com.oaife.cilptweak.autoCloseAfterCopy";
-static NSString * const kCilpShowKeyboardAfterCopyKey = @"com.oaife.cilptweak.showKeyboardAfterCopy";
 static NSString * const kCilpAutoPasteAfterCopyKey = @"com.oaife.cilptweak.autoPasteAfterCopy";
 static NSString * const kCilpAutoSendAfterPasteKey = @"com.oaife.cilptweak.autoSendAfterPaste";
 static NSString * const kCilpAutoSendDelayKey = @"com.oaife.cilptweak.autoSendDelay";
@@ -50,8 +48,6 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpServerURLKey: @"",
             kCilpHeaderNameKey: @"",
             kCilpHeaderValueKey: @"",
-            kCilpAutoCloseAfterCopyKey: @NO,
-            kCilpShowKeyboardAfterCopyKey: @NO,
             kCilpAutoPasteAfterCopyKey: @NO,
             kCilpAutoSendAfterPasteKey: @NO,
             kCilpAutoSendDelayKey: @0.5,
@@ -84,14 +80,6 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 - (NSString *)headerValue {
     NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:kCilpHeaderValueKey];
     return CilpTrimmedString(stored);
-}
-
-- (BOOL)autoCloseAfterCopy {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpAutoCloseAfterCopyKey];
-}
-
-- (BOOL)showKeyboardAfterCopy {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpShowKeyboardAfterCopyKey];
 }
 
 - (BOOL)autoPasteAfterCopy {
@@ -210,8 +198,6 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
              serverURLString:(NSString *)serverURLString
                   headerName:(NSString *)headerName
                  headerValue:(NSString *)headerValue
-         autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
-      showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
         autoPasteAfterCopy:(BOOL)autoPasteAfterCopy
         autoSendAfterPaste:(BOOL)autoSendAfterPaste
              autoSendDelay:(NSTimeInterval)autoSendDelay
@@ -227,8 +213,6 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
     [defaults setObject:[CilpConfig normalizedServerURLString:serverURLString] forKey:kCilpServerURLKey];
     [defaults setObject:CilpTrimmedString(headerName) forKey:kCilpHeaderNameKey];
     [defaults setObject:CilpTrimmedString(headerValue) forKey:kCilpHeaderValueKey];
-    [defaults setBool:autoCloseAfterCopy forKey:kCilpAutoCloseAfterCopyKey];
-    [defaults setBool:showKeyboardAfterCopy forKey:kCilpShowKeyboardAfterCopyKey];
     [defaults setBool:autoPasteAfterCopy forKey:kCilpAutoPasteAfterCopyKey];
     [defaults setBool:autoSendAfterPaste forKey:kCilpAutoSendAfterPasteKey];
     if (!isfinite(autoSendDelay)) autoSendDelay = 0.5;

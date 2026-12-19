@@ -78,8 +78,6 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UITextField *serverField;
 @property (nonatomic, strong) UITextField *headerNameField;
 @property (nonatomic, strong) UITextField *headerValueField;
-@property (nonatomic, strong) UISwitch *autoCloseSwitch;
-@property (nonatomic, strong) UISwitch *showKeyboardSwitch;
 @property (nonatomic, strong) UISwitch *autoPasteSwitch;
 @property (nonatomic, strong) UISwitch *autoSendSwitch;
 @property (nonatomic, assign) NSTimeInterval autoSendDelayValue;
@@ -197,12 +195,6 @@ static UIImage *CilpGitHubIcon(void) {
 
     [self cilp_addSectionTitle:@"行为与外观"];
 
-    self.autoCloseSwitch = [[UISwitch alloc] init];
-    self.autoCloseSwitch.accessibilityLabel = @"自动关闭浮窗";
-
-    self.showKeyboardSwitch = [[UISwitch alloc] init];
-    self.showKeyboardSwitch.accessibilityLabel = @"复制后关闭当前页面并唤出键盘";
-
     self.autoPasteSwitch = [[UISwitch alloc] init];
     self.autoPasteSwitch.accessibilityLabel = @"自动粘贴";
 
@@ -224,9 +216,6 @@ static UIImage *CilpGitHubIcon(void) {
     self.replaceExpandButtonSwitch = [[UISwitch alloc] init];
     self.replaceExpandButtonSwitch.accessibilityLabel = @"替换展开按钮";
 
-    UIView *autoCloseRow = [self cilp_makeSwitchRowWithTitle:@"自动关闭浮窗" toggle:self.autoCloseSwitch];
-    UIView *showKeyboardRow = [self cilp_makeSwitchRowWithTitle:@"复制后关闭当前页面并唤出键盘"
-                                                        toggle:self.showKeyboardSwitch];
     UIView *autoPasteRow = [self cilp_makeSwitchRowWithTitle:@"自动粘贴" toggle:self.autoPasteSwitch];
     UIView *autoSendRow = [self cilp_makeSwitchRowWithTitle:@"自动发送" toggle:self.autoSendSwitch];
     UIView *autoSendDelayRow = [self cilp_makeAutoSendDelayRow];
@@ -235,20 +224,14 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *hideTitleRow = [self cilp_makeSwitchRowWithTitle:@"隐藏顶部标题" toggle:self.hideListTitleSwitch];
     UIView *replaceExpandButtonRow = [self cilp_makeSwitchRowWithTitle:@"替换展开按钮"
                                                                toggle:self.replaceExpandButtonSwitch];
-    UIView *separator1 = [self cilp_makeSeparator];
     UIView *separator2 = [self cilp_makeSeparator];
     UIView *separator3 = [self cilp_makeSeparator];
     UIView *separator4 = [self cilp_makeSeparator];
     UIView *separator5 = [self cilp_makeSeparator];
-    UIView *separator6 = [self cilp_makeSeparator];
     UIView *separator7 = [self cilp_makeSeparator];
     UIView *separator8 = [self cilp_makeSeparator];
 
     UIStackView *behaviorStack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        autoCloseRow,
-        separator1,
-        showKeyboardRow,
-        separator6,
         autoPasteRow,
         separator7,
         autoSendRow,
@@ -276,7 +259,7 @@ static UIImage *CilpGitHubIcon(void) {
         [behaviorStack.trailingAnchor constraintEqualToAnchor:behaviorCard.trailingAnchor],
     ]];
     [self.contentStack addArrangedSubview:behaviorCard];
-    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；开启自动发送后，粘贴完成会自动点击发送按钮发出该评论（包含自动粘贴），自动发送间隔可调 0–8 秒；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
+    [self cilp_addFooter:@"开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；开启自动发送后，粘贴完成会自动点击发送按钮发出该评论（包含自动粘贴），自动发送间隔可调 0–8 秒；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
                afterView:behaviorCard];
 
     [self cilp_addSectionTitle:@"自定义入口图标"];
@@ -740,8 +723,6 @@ static UIImage *CilpGitHubIcon(void) {
     self.serverField.text = config.serverURLString;
     self.headerNameField.text = config.headerName;
     self.headerValueField.text = config.headerValue;
-    self.autoCloseSwitch.on = config.autoCloseAfterCopy;
-    self.showKeyboardSwitch.on = config.showKeyboardAfterCopy;
     self.autoPasteSwitch.on = config.autoPasteAfterCopy;
     self.autoSendSwitch.on = config.autoSendAfterPaste;
     self.autoSendDelayValue = config.autoSendDelay;
@@ -923,8 +904,6 @@ static UIImage *CilpGitHubIcon(void) {
                                     serverURLString:serverURL
                                          headerName:headerName
                                         headerValue:headerValue
-                                autoCloseAfterCopy:self.autoCloseSwitch.isOn
-                             showKeyboardAfterCopy:self.showKeyboardSwitch.isOn
                                autoPasteAfterCopy:self.autoPasteSwitch.isOn
                                autoSendAfterPaste:self.autoSendSwitch.isOn
                                 autoSendDelay:self.autoSendDelayValue

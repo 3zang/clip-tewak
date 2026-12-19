@@ -66,12 +66,7 @@ static UIView *CilpFindKeyboardTargetInViewController(UIViewController *controll
     return CilpFindKeyboardTargetInView(controller.view);
 }
 
-static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
-    UIView *target = CilpFindKeyboardTargetInViewController(controller);
-    return target ? [target becomeFirstResponder] : NO;
-}
-
-// 自动粘贴的目标：优先用唤出键盘时找到的同一个输入框（presenter 内），
+// 自动粘贴的目标：优先用 presenter 内的输入框，
 // 找不到再退到当前窗口里找，避免输入框挂在 presenter 之外时粘贴落空。
 static UIView *CilpFindAutoPasteTarget(UIViewController *controller) {
     UIView *target = CilpFindKeyboardTargetInViewController(controller);
@@ -877,29 +872,27 @@ static void CilpAutoPasteText(UIViewController *controller,
     [UIPasteboard generalPasteboard].string = text;
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
 
+    // 选中条目给一个轻微震动反馈，确认已选上。
+    UIImpactFeedbackGenerator *selectionGenerator =
+        [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [selectionGenerator prepare];
+    [selectionGenerator impactOccurredWithIntensity:0.6];
+
     CilpConfig *config = [CilpConfig sharedConfig];
     BOOL shouldAutoSend = config.autoSendAfterPaste;
-    // 自动发送包含自动粘贴，只开这一个开关也能完成复制→粘贴→发送。
+    // 自动发送包含自动粘贴，自动粘贴包含关闭浮窗 + 唤出键盘；
+    // 两个开关都关时只复制，浮窗保持打开。
     BOOL shouldAutoPaste = config.autoPasteAfterCopy || shouldAutoSend;
-    // 自动粘贴本身就包含关闭浮窗 + 唤出键盘，不需要再叠加另外两个开关。
-    BOOL shouldShowKeyboard = config.showKeyboardAfterCopy || shouldAutoPaste;
-    BOOL shouldClose = config.autoCloseAfterCopy || shouldShowKeyboard;
 
-    if (shouldClose) {
+    if (shouldAutoPaste) {
         UIViewController *presenter =
             self.navigationController.presentingViewController ?: self.presentingViewController;
 
         [self closePanelWithCompletion:^{
-            if (!shouldShowKeyboard) return;
-
             dispatch_after(
                 dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
                 dispatch_get_main_queue(), ^{
-                    if (shouldAutoPaste) {
-                        CilpAutoPasteText(presenter, text, shouldAutoSend, 0);
-                    } else {
-                        CilpActivateKeyboardInViewController(presenter);
-                    }
+                    CilpAutoPasteText(presenter, text, shouldAutoSend, 0);
                 });
         }];
     }

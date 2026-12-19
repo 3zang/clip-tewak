@@ -21,8 +21,6 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, copy, readonly) NSString *serverURLString;
 @property (nonatomic, copy, readonly) NSString *headerName;
 @property (nonatomic, copy, readonly) NSString *headerValue;
-@property (nonatomic, assign, readonly) BOOL autoCloseAfterCopy;
-@property (nonatomic, assign, readonly) BOOL showKeyboardAfterCopy;
 @property (nonatomic, assign, readonly) BOOL autoPasteAfterCopy;
 @property (nonatomic, assign, readonly) BOOL autoSendAfterPaste;
 @property (nonatomic, assign, readonly) NSTimeInterval autoSendDelay;
@@ -46,8 +44,6 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
              serverURLString:(nullable NSString *)serverURLString
                   headerName:(nullable NSString *)headerName
                  headerValue:(nullable NSString *)headerValue
-         autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
-      showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
         autoPasteAfterCopy:(BOOL)autoPasteAfterCopy
         autoSendAfterPaste:(BOOL)autoSendAfterPaste
              autoSendDelay:(NSTimeInterval)autoSendDelay
