@@ -1,7 +1,7 @@
 #import "CilpAPIClient.h"
 #import "CilpConfig.h"
 
-static NSTimeInterval const kCilpListCacheTTL = 7200.0;
+static NSTimeInterval const kCilpListCacheTTL = 86400.0;
 static NSString * const kCilpListCacheKey = @"com.oaife.cilptweak.cloudListCache";
 
 static void CilpDeliverOnMain(dispatch_block_t block) {
