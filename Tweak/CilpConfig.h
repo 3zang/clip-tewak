@@ -29,6 +29,7 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, assign, readonly) CGFloat listTopSpacing;
 @property (nonatomic, assign, readonly) BOOL hideListTitle;
 @property (nonatomic, assign, readonly) CGFloat headerButtonSpacing;
+@property (nonatomic, assign, readonly) BOOL replaceExpandButton;
 
 + (instancetype)sharedConfig;
 
@@ -49,7 +50,8 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
              hideActionButtons:(BOOL)hideActionButtons
                listTopSpacing:(CGFloat)listTopSpacing
                hideListTitle:(BOOL)hideListTitle
-          headerButtonSpacing:(CGFloat)headerButtonSpacing;
+          headerButtonSpacing:(CGFloat)headerButtonSpacing
+          replaceExpandButton:(BOOL)replaceExpandButton;
 
 - (nullable NSURL *)endpointURLForPath:(NSString *)path
                                  error:(NSError * _Nullable * _Nullable)error;

@@ -15,9 +15,20 @@ static NSString * const kCilpClipboardButtonAccessibilityId = @"CilpClipboardBut
 static const NSInteger kCilpReferenceWaveformTag = 19529;
 static NSString * const kCilpReferenceWaveformAccessibilityId = @"AWECAWaveformButton";
 
+static NSString * const kCilpExpandButtonAccessibilityId = @"CilpReplacedExpandButton";
 static NSString * const kCilpCloseButtonAccessibilityId = @"CommentPanelCloseButton";
 static NSString * const kCilpMagnifyButtonAccessibilityId = @"CommentPanelMagnifyButton";
 static NSString * const kCilpShrinkButtonAccessibilityId = @"CommentPanelShrinkButton";
+
+static char kCilpReplacedNativeExpandKey;
+static char kCilpReplacedNativeExpandHiddenKey;
+static char kCilpReplacementButtonKey;
+static char kCilpReplacementOverlayButtonKey;
+static char kCilpReplacementTargetButtonKey;
+
+static void CilpAttachClipboardButtonOnView(UIView * _Nullable root);
+static void CilpAttachClipboardButtonOnAllWindows(void);
+static Class CilpInteractionButtonClass(void);
 
 static BOOL CilpColorIsFaint(UIColor *color) {
     if (!color) return YES;
@@ -67,6 +78,69 @@ static UIView *CilpFindViewByAccessibilityId(UIView *root, NSString *accessibili
         if (found) return found;
     }
     return nil;
+}
+
+static void CilpEnumerateViews(UIView *root, NSInteger depth, void (^visitor)(UIView *view)) {
+    if (!root || !visitor || depth > 24) return;
+    visitor(root);
+    for (UIView *subview in root.subviews) {
+        CilpEnumerateViews(subview, depth + 1, visitor);
+    }
+}
+
+static void CilpRestoreOneReplacedNativeExpandButton(UIView *view) {
+    if (![objc_getAssociatedObject(view, &kCilpReplacedNativeExpandKey) boolValue]) return;
+
+    NSNumber *nativeWasHidden = objc_getAssociatedObject(view, &kCilpReplacedNativeExpandHiddenKey);
+    view.hidden = nativeWasHidden ? nativeWasHidden.boolValue : NO;
+    view.alpha = 1.0;
+    view.userInteractionEnabled = YES;
+
+    objc_setAssociatedObject(view, &kCilpReplacedNativeExpandKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(view, &kCilpReplacedNativeExpandHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(view, &kCilpReplacementOverlayButtonKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void CilpRestoreReplacedNativeExpandButton(UIView *root) {
+    CilpEnumerateViews(root, 0, ^(UIView *view) {
+        CilpRestoreOneReplacedNativeExpandButton(view);
+    });
+}
+
+static void CilpRestoreReplacedNativeExpandButtonsExcept(UIView *root, NSArray<UIView *> *keepButtons) {
+    CilpEnumerateViews(root, 0, ^(UIView *view) {
+        if ([keepButtons containsObject:view]) return;
+        CilpRestoreOneReplacedNativeExpandButton(view);
+    });
+}
+
+// 参考项目 AWECommentAudioTweak 不按 class 猜按钮：
+// 它通过 accessibilityIdentifier 区分 CommentPanelCloseButton /
+// CommentPanelMagnifyButton / CommentPanelShrinkButton。三者都是
+// AWECommentSwiftBizUI.CommentInteractionBaseButton，class 相同。
+// 半屏展开按钮是 CommentPanelMagnifyButton，全屏收起按钮是
+// CommentPanelShrinkButton，关闭按钮是 CommentPanelCloseButton。
+static BOOL CilpViewIsVisibleForReplacement(UIView *view) {
+    if (!view || !view.superview || view.hidden || view.alpha <= 0.01) return NO;
+    if (![view isKindOfClass:[UIControl class]]) return NO;
+    return view.bounds.size.width >= 12.0 && view.bounds.size.height >= 12.0;
+}
+
+static NSArray<UIView *> *CilpReplacementTargets(UIView *root) {
+    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+    CilpEnumerateViews(root, 0, ^(UIView *view) {
+        if (![view.accessibilityIdentifier isEqualToString:kCilpMagnifyButtonAccessibilityId]) return;
+        BOOL managed = [objc_getAssociatedObject(view, &kCilpReplacedNativeExpandKey) boolValue];
+        if (managed || CilpViewIsVisibleForReplacement(view)) {
+            [buttons addObject:view];
+        }
+    });
+    return buttons;
+}
+
+static UIView * _Nullable CilpVisibleShrinkButton(UIView *root) {
+    UIView *shrinkButton = CilpFindViewByAccessibilityId(root, kCilpShrinkButtonAccessibilityId, 0);
+    return CilpViewIsVisibleForReplacement(shrinkButton) ? shrinkButton : nil;
 }
 
 static Class CilpInteractionButtonClass(void) {
@@ -203,7 +277,11 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
 
 - (void)cilp_configDidChange:(NSNotification *)notification {
     (void)notification;
-    UIView *reference = self.superview ? CilpFindHeaderChip(self.superview) : nil;
+    UIView *superview = self.superview;
+    if (superview) CilpAttachClipboardButtonOnView(superview);
+
+    if ([CilpConfig sharedConfig].replaceExpandButton) return;
+    UIView *reference = superview ? CilpFindHeaderChip(superview) : nil;
     [self cilp_applyChromeFromReference:reference];
 }
 
@@ -369,6 +447,74 @@ static CilpClipboardButton * _Nullable CilpExistingClipboardButton(UIView *root)
     return nil;
 }
 
+static CilpClipboardButton * _Nullable CilpReplacementClipboardButton(UIView *root) {
+    __block CilpClipboardButton *found = nil;
+    CilpEnumerateViews(root, 0, ^(UIView *view) {
+        if (found || ![view isKindOfClass:[CilpClipboardButton class]]) return;
+        BOOL marked = [objc_getAssociatedObject(view, &kCilpReplacementButtonKey) boolValue];
+        BOOL legacy = [view.accessibilityIdentifier isEqualToString:kCilpExpandButtonAccessibilityId];
+        if (marked || legacy) found = (CilpClipboardButton *)view;
+    });
+    return found;
+}
+
+static void CilpUnmarkReplacementButton(CilpClipboardButton *button) {
+    if (!button) return;
+    objc_setAssociatedObject(button, &kCilpReplacementButtonKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if ([button.accessibilityIdentifier isEqualToString:kCilpExpandButtonAccessibilityId]) {
+        button.accessibilityIdentifier = kCilpClipboardButtonAccessibilityId;
+    }
+}
+
+static CilpClipboardButton * _Nullable CilpReplacementButtonForNativeButton(UIView *nativeButton) {
+    id button = objc_getAssociatedObject(nativeButton, &kCilpReplacementOverlayButtonKey);
+    return [button isKindOfClass:[CilpClipboardButton class]] ? (CilpClipboardButton *)button : nil;
+}
+
+static void CilpRemoveAllReplacementButtons(UIView *root, NSArray<UIView *> * _Nullable keepButtons) {
+    CilpEnumerateViews(root, 0, ^(UIView *view) {
+        if (![view isKindOfClass:[CilpClipboardButton class]]) return;
+
+        BOOL marked = [objc_getAssociatedObject(view, &kCilpReplacementButtonKey) boolValue];
+        BOOL legacy = [view.accessibilityIdentifier isEqualToString:kCilpExpandButtonAccessibilityId];
+        if (!marked && !legacy) return;
+        if ([keepButtons containsObject:view]) return;
+
+        UIView *target = objc_getAssociatedObject(view, &kCilpReplacementTargetButtonKey);
+        if (target) {
+            objc_setAssociatedObject(target, &kCilpReplacementOverlayButtonKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(view, &kCilpReplacementTargetButtonKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        objc_setAssociatedObject(view, &kCilpReplacementButtonKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (legacy) view.accessibilityIdentifier = kCilpClipboardButtonAccessibilityId;
+        [view removeFromSuperview];
+    });
+}
+
+static CilpClipboardButton * _Nullable CilpReusableReplacementButton(UIView *root,
+                                                                     UIView *host,
+                                                                     UIView *nativeButton) {
+    CilpClipboardButton *overlay = CilpReplacementButtonForNativeButton(nativeButton);
+    if (overlay) return overlay;
+
+    __block CilpClipboardButton *unclaimed = nil;
+    CilpEnumerateViews(root, 0, ^(UIView *view) {
+        if (unclaimed || ![view isKindOfClass:[CilpClipboardButton class]]) return;
+        BOOL marked = [objc_getAssociatedObject(view, &kCilpReplacementButtonKey) boolValue];
+        BOOL legacy = [view.accessibilityIdentifier isEqualToString:kCilpExpandButtonAccessibilityId];
+        if (!marked && !legacy) return;
+        UIView *target = objc_getAssociatedObject(view, &kCilpReplacementTargetButtonKey);
+        if (target && target != nativeButton) return;
+        unclaimed = (CilpClipboardButton *)view;
+    });
+    if (unclaimed) return unclaimed;
+
+    CilpClipboardButton *existing = CilpExistingClipboardButton(host);
+    if (!existing) existing = CilpExistingClipboardButton(root);
+    if (existing && objc_getAssociatedObject(existing, &kCilpReplacementTargetButtonKey)) return nil;
+    return existing;
+}
+
 static UIView * _Nullable CilpExistingReferenceWaveformButton(UIView *root) {
     if (!root) return nil;
 
@@ -391,6 +537,74 @@ static CGRect CilpFrameInHost(UIView *view, UIView *host) {
 
 static void CilpAttachClipboardButtonOnView(UIView * _Nullable root) {
     if (!root) return;
+
+    BOOL replaceExpandButton = [CilpConfig sharedConfig].replaceExpandButton;
+    if (!replaceExpandButton) {
+        CilpRestoreReplacedNativeExpandButton(root);
+        CilpRemoveAllReplacementButtons(root, nil);
+    }
+
+    if (replaceExpandButton) {
+        NSArray<UIView *> *nativeButtons = CilpVisibleShrinkButton(root)
+            ? @[]
+            : CilpReplacementTargets(root);
+
+        if (nativeButtons.count == 0) {
+            CilpRestoreReplacedNativeExpandButton(root);
+            CilpRemoveAllReplacementButtons(root, nil);
+            return;
+        }
+
+        CilpRestoreReplacedNativeExpandButtonsExcept(root, nativeButtons);
+
+        NSMutableArray<UIView *> *keepButtons = [NSMutableArray array];
+        for (UIView *nativeExpandButton in nativeButtons) {
+            UIView *host = nativeExpandButton.superview ?: root;
+            CilpClipboardButton *button = CilpReusableReplacementButton(root, host, nativeExpandButton);
+            if (!button) button = [[CilpClipboardButton alloc] initWithFrame:CGRectZero];
+            if (button.superview != host) {
+                [button removeFromSuperview];
+                [host addSubview:button];
+            }
+
+            button.frame = [nativeExpandButton convertRect:nativeExpandButton.bounds toView:host];
+            button.autoresizingMask = nativeExpandButton.autoresizingMask;
+            button.hidden = NO;
+            button.alpha = 1.0;
+            button.userInteractionEnabled = YES;
+            button.accessibilityIdentifier = kCilpClipboardButtonAccessibilityId;
+            button.layer.zPosition = 999.0;
+
+            objc_setAssociatedObject(button, &kCilpReplacementButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(button, &kCilpReplacementTargetButtonKey,
+                                     nativeExpandButton, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(nativeExpandButton, &kCilpReplacementOverlayButtonKey,
+                                     button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+            [button cilp_applyChromeFromReference:nativeExpandButton];
+            [host bringSubviewToFront:button];
+
+            if (![objc_getAssociatedObject(nativeExpandButton, &kCilpReplacedNativeExpandKey) boolValue]) {
+                objc_setAssociatedObject(nativeExpandButton, &kCilpReplacedNativeExpandKey,
+                                         @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(nativeExpandButton, &kCilpReplacedNativeExpandHiddenKey,
+                                         @(nativeExpandButton.hidden), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+
+            // 只隐藏真正的半屏展开按钮；关闭/收起按钮保持原生行为。
+            nativeExpandButton.hidden = YES;
+            nativeExpandButton.alpha = 1.0;
+            nativeExpandButton.userInteractionEnabled = NO;
+
+            [keepButtons addObject:button];
+        }
+
+        CilpRemoveAllReplacementButtons(root, keepButtons);
+        return;
+    }
+
+    CilpClipboardButton *replacement = CilpReplacementClipboardButton(root);
+    if (replacement) CilpUnmarkReplacementButton(replacement);
 
     UIView *closeButton = CilpFindViewByAccessibilityId(root, kCilpCloseButtonAccessibilityId, 0);
     UIView *magnifyButton = CilpFindViewByAccessibilityId(root, kCilpMagnifyButtonAccessibilityId, 0);
@@ -564,9 +778,59 @@ static void CilpHookContainerAppear(id self, SEL _cmd, BOOL animated) {
     });
 }
 
+static id CilpConfigObserverToken = nil;
+
+static NSArray<UIWindow *> *CilpAllWindows(void) {
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+
+    if (@available(iOS 15.0, *)) {
+        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            if (windowScene.activationState != UISceneActivationStateForegroundActive) continue;
+            [windows addObjectsFromArray:windowScene.windows];
+        }
+    } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        [windows addObjectsFromArray:[UIApplication sharedApplication].windows];
+#pragma clang diagnostic pop
+    }
+
+    return windows;
+}
+
+static void CilpAttachClipboardButtonOnAllWindows(void) {
+    // 设置变更时原生按钮可能还没完成一轮 layout，连续补几次布局回调，避免只切换一半。
+    for (UIWindow *window in CilpAllWindows()) {
+        CilpAttachClipboardButtonOnView(window);
+    }
+}
+
+static void CilpInstallConfigObserver(void) {
+    if (CilpConfigObserverToken) return;
+    CilpConfigObserverToken = [[NSNotificationCenter defaultCenter]
+        addObserverForName:CilpConfigDidChangeNotification
+                    object:nil
+                     queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *note) {
+                    (void)note;
+                    CilpAttachClipboardButtonOnAllWindows();
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)),
+                                   dispatch_get_main_queue(), ^{
+                        CilpAttachClipboardButtonOnAllWindows();
+                    });
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                                   dispatch_get_main_queue(), ^{
+                        CilpAttachClipboardButtonOnAllWindows();
+                    });
+                }];
+}
+
 void CilpSetupHeaderButton(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        CilpInstallConfigObserver();
         Class innerViewController =
             NSClassFromString(@"AWECommentPanelContainerSwiftImpl.CommentContainerInnerViewController");
         if (innerViewController) {

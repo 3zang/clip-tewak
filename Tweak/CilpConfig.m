@@ -15,6 +15,7 @@ static NSString * const kCilpHideActionButtonsKey = @"com.oaife.cilptweak.hideAc
 static NSString * const kCilpListTopSpacingKey = @"com.oaife.cilptweak.listTopSpacing";
 static NSString * const kCilpHideListTitleKey = @"com.oaife.cilptweak.hideListTitle";
 static NSString * const kCilpHeaderButtonSpacingKey = @"com.oaife.cilptweak.headerButtonSpacing";
+static NSString * const kCilpReplaceExpandButtonKey = @"com.oaife.cilptweak.replaceExpandButton";
 
 static NSString *CilpTrimmedString(NSString * _Nullable value) {
     if (![value isKindOfClass:[NSString class]]) return @"";
@@ -54,6 +55,7 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpListTopSpacingKey: @8.0,
             kCilpHideListTitleKey: @NO,
             kCilpHeaderButtonSpacingKey: @(-3.0),
+            kCilpReplaceExpandButtonKey: @NO,
         }];
     }
     return self;
@@ -116,6 +118,10 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
     if (value < -24.0) return -24.0;
     if (value > 24.0) return 24.0;
     return value;
+}
+
+- (BOOL)replaceExpandButton {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpReplaceExpandButtonKey];
 }
 
 + (NSString *)normalizedServerURLString:(NSString *)input {
@@ -189,7 +195,8 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
              hideActionButtons:(BOOL)hideActionButtons
                listTopSpacing:(CGFloat)listTopSpacing
                hideListTitle:(BOOL)hideListTitle
-          headerButtonSpacing:(CGFloat)headerButtonSpacing {
+          headerButtonSpacing:(CGFloat)headerButtonSpacing
+          replaceExpandButton:(BOOL)replaceExpandButton {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults setBool:cloudEnabled forKey:kCilpCloudEnabledKey];
     [defaults setObject:[CilpConfig normalizedServerURLString:serverURLString] forKey:kCilpServerURLKey];
@@ -213,6 +220,7 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
     if (headerButtonSpacing > 24.0) headerButtonSpacing = 24.0;
     [defaults setDouble:headerButtonSpacing forKey:kCilpHeaderButtonSpacingKey];
     [defaults setBool:hideListTitle forKey:kCilpHideListTitleKey];
+    [defaults setBool:replaceExpandButton forKey:kCilpReplaceExpandButtonKey];
 
     [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
 }

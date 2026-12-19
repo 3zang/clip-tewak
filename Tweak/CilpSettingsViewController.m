@@ -83,6 +83,7 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UISwitch *darkThemeSwitch;
 @property (nonatomic, strong) UISwitch *hideActionButtonsSwitch;
 @property (nonatomic, strong) UISwitch *hideListTitleSwitch;
+@property (nonatomic, strong) UISwitch *replaceExpandButtonSwitch;
 @property (nonatomic, strong) UITextField *triggerIconField;
 @property (nonatomic, strong) UILabel *listTopSpacingLabel;
 @property (nonatomic, strong) UIButton *listTopSpacingMinusButton;
@@ -204,16 +205,22 @@ static UIImage *CilpGitHubIcon(void) {
     self.hideListTitleSwitch = [[UISwitch alloc] init];
     self.hideListTitleSwitch.accessibilityLabel = @"隐藏顶部标题";
 
+    self.replaceExpandButtonSwitch = [[UISwitch alloc] init];
+    self.replaceExpandButtonSwitch.accessibilityLabel = @"替换展开按钮";
+
     UIView *autoCloseRow = [self cilp_makeSwitchRowWithTitle:@"自动关闭浮窗" toggle:self.autoCloseSwitch];
     UIView *showKeyboardRow = [self cilp_makeSwitchRowWithTitle:@"复制后关闭当前页面并唤出键盘"
                                                         toggle:self.showKeyboardSwitch];
     UIView *darkThemeRow = [self cilp_makeSwitchRowWithTitle:@"深色主题" toggle:self.darkThemeSwitch];
     UIView *hideButtonsRow = [self cilp_makeSwitchRowWithTitle:@"隐藏操作按钮" toggle:self.hideActionButtonsSwitch];
     UIView *hideTitleRow = [self cilp_makeSwitchRowWithTitle:@"隐藏顶部标题" toggle:self.hideListTitleSwitch];
+    UIView *replaceExpandButtonRow = [self cilp_makeSwitchRowWithTitle:@"替换展开按钮"
+                                                               toggle:self.replaceExpandButtonSwitch];
     UIView *separator1 = [self cilp_makeSeparator];
     UIView *separator2 = [self cilp_makeSeparator];
     UIView *separator3 = [self cilp_makeSeparator];
     UIView *separator4 = [self cilp_makeSeparator];
+    UIView *separator5 = [self cilp_makeSeparator];
 
     UIStackView *behaviorStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         autoCloseRow,
@@ -225,6 +232,8 @@ static UIImage *CilpGitHubIcon(void) {
         hideButtonsRow,
         separator4,
         hideTitleRow,
+        separator5,
+        replaceExpandButtonRow,
     ]];
     behaviorStack.translatesAutoresizingMaskIntoConstraints = NO;
     behaviorStack.axis = UILayoutConstraintAxisVertical;
@@ -239,7 +248,7 @@ static UIImage *CilpGitHubIcon(void) {
         [behaviorStack.trailingAnchor constraintEqualToAnchor:behaviorCard.trailingAnchor],
     ]];
     [self.contentStack addArrangedSubview:behaviorCard];
-    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条。"
+    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
                afterView:behaviorCard];
 
     [self cilp_addSectionTitle:@"自定义入口图标"];
@@ -638,6 +647,7 @@ static UIImage *CilpGitHubIcon(void) {
     self.headerButtonSpacingLabel.text = [NSString stringWithFormat:@"%.0f", config.headerButtonSpacing];
     self.hideActionButtonsSwitch.on = config.hideActionButtons;
     self.hideListTitleSwitch.on = config.hideListTitle;
+    self.replaceExpandButtonSwitch.on = config.replaceExpandButton;
     [self cilp_updateCloudConfigurationVisibility];
 }
 
@@ -772,7 +782,8 @@ static UIImage *CilpGitHubIcon(void) {
                                 hideActionButtons:self.hideActionButtonsSwitch.isOn
                                   listTopSpacing:listTopSpacing
                                   hideListTitle:self.hideListTitleSwitch.isOn
-                             headerButtonSpacing:[self.headerButtonSpacingLabel.text doubleValue]];
+                             headerButtonSpacing:[self.headerButtonSpacingLabel.text doubleValue]
+                             replaceExpandButton:self.replaceExpandButtonSwitch.isOn];
     [[CilpAPIClient sharedClient] invalidateListCache];
 
     [self cilp_applyThemeForDarkTheme:self.darkThemeSwitch.isOn];
