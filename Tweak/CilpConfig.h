@@ -23,6 +23,7 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, copy, readonly) NSString *headerValue;
 @property (nonatomic, assign, readonly) BOOL autoCloseAfterCopy;
 @property (nonatomic, assign, readonly) BOOL showKeyboardAfterCopy;
+@property (nonatomic, assign, readonly) BOOL autoPasteAfterCopy;
 @property (nonatomic, assign, readonly) BOOL darkTheme;
 @property (nonatomic, copy, readonly) NSString *triggerIconName;
 @property (nonatomic, assign, readonly) BOOL hideActionButtons;
@@ -45,6 +46,7 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
                  headerValue:(nullable NSString *)headerValue
          autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
       showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
+        autoPasteAfterCopy:(BOOL)autoPasteAfterCopy
                    darkTheme:(BOOL)darkTheme
                triggerIconName:(nullable NSString *)triggerIconName
              hideActionButtons:(BOOL)hideActionButtons

@@ -48,19 +48,128 @@ static UIView *CilpFindEditableView(UIView *view, Class targetClass, NSUInteger 
     return nil;
 }
 
-static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
-    if (!controller || !controller.isViewLoaded) return NO;
-
-    UITextView *textView = (UITextView *)CilpFindEditableView(controller.view, [UITextView class], 0);
+static UIView *CilpFindKeyboardTargetInView(UIView *view) {
+    UITextView *textView = (UITextView *)CilpFindEditableView(view, [UITextView class], 0);
     if (textView && textView.editable) {
-        return [textView becomeFirstResponder];
+        return textView;
     }
 
-    UITextField *textField = (UITextField *)CilpFindEditableView(controller.view, [UITextField class], 0);
+    UITextField *textField = (UITextField *)CilpFindEditableView(view, [UITextField class], 0);
     if (textField && textField.enabled) {
-        return [textField becomeFirstResponder];
+        return textField;
+    }
+    return nil;
+}
+
+static UIView *CilpFindKeyboardTargetInViewController(UIViewController *controller) {
+    if (!controller || !controller.isViewLoaded) return nil;
+    return CilpFindKeyboardTargetInView(controller.view);
+}
+
+static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
+    UIView *target = CilpFindKeyboardTargetInViewController(controller);
+    return target ? [target becomeFirstResponder] : NO;
+}
+
+// 自动粘贴的目标：优先用唤出键盘时找到的同一个输入框（presenter 内），
+// 找不到再退到当前窗口里找，避免输入框挂在 presenter 之外时粘贴落空。
+static UIView *CilpFindAutoPasteTarget(UIViewController *controller) {
+    UIView *target = CilpFindKeyboardTargetInViewController(controller);
+    if (target) return target;
+
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow) {
+                [windows insertObject:window atIndex:0];
+            } else {
+                [windows addObject:window];
+            }
+        }
+    }
+    for (UIWindow *window in windows) {
+        target = CilpFindKeyboardTargetInView(window);
+        if (target) return target;
+    }
+    return nil;
+}
+
+static NSString *CilpTextOfEditableView(UIView *view) {
+    if ([view isKindOfClass:[UITextView class]]) {
+        return ((UITextView *)view).text ?: @"";
+    }
+    if ([view isKindOfClass:[UITextField class]]) {
+        return ((UITextField *)view).text ?: @"";
+    }
+    return nil;
+}
+
+static NSString *CilpSelectedTextOfEditableView(UIView *view) {
+    if ([view isKindOfClass:[UITextView class]]) {
+        UITextView *textView = (UITextView *)view;
+        NSRange range = textView.selectedRange;
+        NSString *text = textView.text ?: @"";
+        if (range.location != NSNotFound && NSMaxRange(range) <= text.length) {
+            return [text substringWithRange:range];
+        }
+        return @"";
+    }
+    if ([view isKindOfClass:[UITextField class]]) {
+        UITextField *textField = (UITextField *)view;
+        UITextRange *range = textField.selectedTextRange;
+        if (range) {
+            return [textField textInRange:range] ?: @"";
+        }
+    }
+    return @"";
+}
+
+static BOOL CilpPasteTextIntoEditableView(UIView *view, NSString *text) {
+    if (!view || text.length == 0) return NO;
+    if (!view.isFirstResponder && ![view becomeFirstResponder]) return NO;
+
+    NSString *before = CilpTextOfEditableView(view);
+    NSString *selectedBefore = CilpSelectedTextOfEditableView(view);
+    // 选中的原文恰好与要粘贴的文本相同：替换后全文不变也算成功，不能再补插一次造成重复。
+    BOOL unchangedMeansReplaced = [selectedBefore isEqualToString:text];
+
+    // 先走键盘输入路径 insertText:，在光标处插入并正常触发宿主的文本变更回调。
+    if ([view conformsToProtocol:@protocol(UIKeyInput)]) {
+        [(id<UIKeyInput>)view insertText:text];
+        NSString *after = CilpTextOfEditableView(view);
+        if (!after || ![after isEqualToString:before] || unchangedMeansReplaced) {
+            return YES;
+        }
+    }
+
+    // insertText: 被宿主拦截时，再退到真正的粘贴动作（剪贴板里已是这段文本）。
+    if ([view respondsToSelector:@selector(paste:)] &&
+        [view canPerformAction:@selector(paste:) withSender:nil]) {
+        [view paste:nil];
+        NSString *after = CilpTextOfEditableView(view);
+        if (!after || ![after isEqualToString:before]) {
+            return YES;
+        }
     }
     return NO;
+}
+
+static void CilpAutoPasteText(UIViewController *controller, NSString *text, NSUInteger attempt) {
+    UIView *target = CilpFindAutoPasteTarget(controller);
+    if (target && CilpPasteTextIntoEditableView(target, text)) {
+        return;
+    }
+    // 面板关闭、键盘弹出期间输入框可能还没就绪，短暂重试几次再放弃。
+    if (attempt >= 6) {
+        [CilpToast showMessage:@"自动粘贴失败，已复制到剪贴板"];
+        return;
+    }
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            CilpAutoPasteText(controller, text, attempt + 1);
+        });
 }
 
 @implementation CilpManagerViewController
@@ -595,7 +704,9 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
     [CilpToast showMessage:@"已复制到剪贴板"];
 
     CilpConfig *config = [CilpConfig sharedConfig];
-    BOOL shouldShowKeyboard = config.showKeyboardAfterCopy;
+    BOOL shouldAutoPaste = config.autoPasteAfterCopy;
+    // 自动粘贴本身就包含关闭浮窗 + 唤出键盘，不需要再叠加另外两个开关。
+    BOOL shouldShowKeyboard = config.showKeyboardAfterCopy || shouldAutoPaste;
     BOOL shouldClose = config.autoCloseAfterCopy || shouldShowKeyboard;
 
     if (shouldClose) {
@@ -608,7 +719,11 @@ static BOOL CilpActivateKeyboardInViewController(UIViewController *controller) {
             dispatch_after(
                 dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
                 dispatch_get_main_queue(), ^{
-                    CilpActivateKeyboardInViewController(presenter);
+                    if (shouldAutoPaste) {
+                        CilpAutoPasteText(presenter, text, 0);
+                    } else {
+                        CilpActivateKeyboardInViewController(presenter);
+                    }
                 });
         }];
     }

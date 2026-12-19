@@ -80,6 +80,7 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UITextField *headerValueField;
 @property (nonatomic, strong) UISwitch *autoCloseSwitch;
 @property (nonatomic, strong) UISwitch *showKeyboardSwitch;
+@property (nonatomic, strong) UISwitch *autoPasteSwitch;
 @property (nonatomic, strong) UISwitch *darkThemeSwitch;
 @property (nonatomic, strong) UISwitch *hideActionButtonsSwitch;
 @property (nonatomic, strong) UISwitch *hideListTitleSwitch;
@@ -193,6 +194,9 @@ static UIImage *CilpGitHubIcon(void) {
     self.showKeyboardSwitch = [[UISwitch alloc] init];
     self.showKeyboardSwitch.accessibilityLabel = @"复制后关闭当前页面并唤出键盘";
 
+    self.autoPasteSwitch = [[UISwitch alloc] init];
+    self.autoPasteSwitch.accessibilityLabel = @"自动粘贴";
+
     self.darkThemeSwitch = [[UISwitch alloc] init];
     self.darkThemeSwitch.accessibilityLabel = @"深色主题";
     [self.darkThemeSwitch addTarget:self
@@ -211,6 +215,7 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *autoCloseRow = [self cilp_makeSwitchRowWithTitle:@"自动关闭浮窗" toggle:self.autoCloseSwitch];
     UIView *showKeyboardRow = [self cilp_makeSwitchRowWithTitle:@"复制后关闭当前页面并唤出键盘"
                                                         toggle:self.showKeyboardSwitch];
+    UIView *autoPasteRow = [self cilp_makeSwitchRowWithTitle:@"自动粘贴" toggle:self.autoPasteSwitch];
     UIView *darkThemeRow = [self cilp_makeSwitchRowWithTitle:@"深色主题" toggle:self.darkThemeSwitch];
     UIView *hideButtonsRow = [self cilp_makeSwitchRowWithTitle:@"隐藏操作按钮" toggle:self.hideActionButtonsSwitch];
     UIView *hideTitleRow = [self cilp_makeSwitchRowWithTitle:@"隐藏顶部标题" toggle:self.hideListTitleSwitch];
@@ -221,11 +226,14 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *separator3 = [self cilp_makeSeparator];
     UIView *separator4 = [self cilp_makeSeparator];
     UIView *separator5 = [self cilp_makeSeparator];
+    UIView *separator6 = [self cilp_makeSeparator];
 
     UIStackView *behaviorStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         autoCloseRow,
         separator1,
         showKeyboardRow,
+        separator6,
+        autoPasteRow,
         separator2,
         darkThemeRow,
         separator3,
@@ -248,7 +256,7 @@ static UIImage *CilpGitHubIcon(void) {
         [behaviorStack.trailingAnchor constraintEqualToAnchor:behaviorCard.trailingAnchor],
     ]];
     [self.contentStack addArrangedSubview:behaviorCard];
-    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
+    [self cilp_addFooter:@"复制条目后可自动关闭当前浮窗并唤出键盘；开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
                afterView:behaviorCard];
 
     [self cilp_addSectionTitle:@"自定义入口图标"];
@@ -641,6 +649,7 @@ static UIImage *CilpGitHubIcon(void) {
     self.headerValueField.text = config.headerValue;
     self.autoCloseSwitch.on = config.autoCloseAfterCopy;
     self.showKeyboardSwitch.on = config.showKeyboardAfterCopy;
+    self.autoPasteSwitch.on = config.autoPasteAfterCopy;
     self.darkThemeSwitch.on = config.darkTheme;
     self.triggerIconField.text = config.triggerIconName;
     self.listTopSpacingLabel.text = [NSString stringWithFormat:@"%.0f", config.listTopSpacing];
@@ -777,6 +786,7 @@ static UIImage *CilpGitHubIcon(void) {
                                         headerValue:headerValue
                                 autoCloseAfterCopy:self.autoCloseSwitch.isOn
                              showKeyboardAfterCopy:self.showKeyboardSwitch.isOn
+                               autoPasteAfterCopy:self.autoPasteSwitch.isOn
                                           darkTheme:self.darkThemeSwitch.isOn
                                   triggerIconName:triggerIconName
                                 hideActionButtons:self.hideActionButtonsSwitch.isOn

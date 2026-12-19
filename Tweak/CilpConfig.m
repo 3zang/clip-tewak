@@ -9,6 +9,7 @@ static NSString * const kCilpHeaderNameKey = @"com.oaife.cilptweak.headerName";
 static NSString * const kCilpHeaderValueKey = @"com.oaife.cilptweak.headerValue";
 static NSString * const kCilpAutoCloseAfterCopyKey = @"com.oaife.cilptweak.autoCloseAfterCopy";
 static NSString * const kCilpShowKeyboardAfterCopyKey = @"com.oaife.cilptweak.showKeyboardAfterCopy";
+static NSString * const kCilpAutoPasteAfterCopyKey = @"com.oaife.cilptweak.autoPasteAfterCopy";
 static NSString * const kCilpDarkThemeKey = @"com.oaife.cilptweak.darkTheme";
 static NSString * const kCilpTriggerIconNameKey = @"com.oaife.cilptweak.triggerIconName";
 static NSString * const kCilpHideActionButtonsKey = @"com.oaife.cilptweak.hideActionButtons";
@@ -49,6 +50,7 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpHeaderValueKey: @"",
             kCilpAutoCloseAfterCopyKey: @NO,
             kCilpShowKeyboardAfterCopyKey: @NO,
+            kCilpAutoPasteAfterCopyKey: @NO,
             kCilpDarkThemeKey: @YES,
             kCilpTriggerIconNameKey: @"",
             kCilpHideActionButtonsKey: @NO,
@@ -86,6 +88,10 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 
 - (BOOL)showKeyboardAfterCopy {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpShowKeyboardAfterCopyKey];
+}
+
+- (BOOL)autoPasteAfterCopy {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpAutoPasteAfterCopyKey];
 }
 
 - (BOOL)darkTheme {
@@ -190,6 +196,7 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
                  headerValue:(NSString *)headerValue
          autoCloseAfterCopy:(BOOL)autoCloseAfterCopy
       showKeyboardAfterCopy:(BOOL)showKeyboardAfterCopy
+        autoPasteAfterCopy:(BOOL)autoPasteAfterCopy
                    darkTheme:(BOOL)darkTheme
                triggerIconName:(NSString *)triggerIconName
              hideActionButtons:(BOOL)hideActionButtons
@@ -204,6 +211,7 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
     [defaults setObject:CilpTrimmedString(headerValue) forKey:kCilpHeaderValueKey];
     [defaults setBool:autoCloseAfterCopy forKey:kCilpAutoCloseAfterCopyKey];
     [defaults setBool:showKeyboardAfterCopy forKey:kCilpShowKeyboardAfterCopyKey];
+    [defaults setBool:autoPasteAfterCopy forKey:kCilpAutoPasteAfterCopyKey];
     NSString *iconName = CilpTrimmedString(triggerIconName);
     if (iconName.length > 0 && ![UIImage systemImageNamed:iconName]) {
         iconName = @"";
