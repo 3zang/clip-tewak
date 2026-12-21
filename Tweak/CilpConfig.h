@@ -25,6 +25,8 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, assign, readonly) BOOL autoSendAfterPaste;
 @property (nonatomic, assign, readonly) NSTimeInterval autoSendDelay;
 @property (nonatomic, assign, readonly) BOOL darkTheme;
+@property (nonatomic, assign, readonly) CGFloat blurRadius;
+@property (nonatomic, assign, readonly) CGFloat panelTransparency;
 @property (nonatomic, copy, readonly) NSString *triggerIconName;
 @property (nonatomic, assign, readonly) BOOL hideActionButtons;
 @property (nonatomic, assign, readonly) CGFloat listTopSpacing;
@@ -48,6 +50,8 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
         autoSendAfterPaste:(BOOL)autoSendAfterPaste
              autoSendDelay:(NSTimeInterval)autoSendDelay
                    darkTheme:(BOOL)darkTheme
+                    blurRadius:(CGFloat)blurRadius
+             panelTransparency:(CGFloat)panelTransparency
                triggerIconName:(nullable NSString *)triggerIconName
              hideActionButtons:(BOOL)hideActionButtons
                listTopSpacing:(CGFloat)listTopSpacing

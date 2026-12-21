@@ -3,6 +3,10 @@
 #import "CilpAPIClient.h"
 #import "CilpTheme.h"
 #import "CilpToast.h"
+#import <objc/message.h>
+#import <objc/runtime.h>
+
+static const void *kCilpStepperActionNameKey = &kCilpStepperActionNameKey;
 
 static UILabel *CilpSettingsLabel(NSString *text, UIFont *font) {
     UILabel *label = [[UILabel alloc] init];
@@ -85,6 +89,14 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UIButton *autoSendDelayMinusButton;
 @property (nonatomic, strong) UIButton *autoSendDelayPlusButton;
 @property (nonatomic, strong) UISwitch *darkThemeSwitch;
+@property (nonatomic, assign) CGFloat blurRadiusValue;
+@property (nonatomic, strong) UILabel *blurRadiusValueLabel;
+@property (nonatomic, strong) UIButton *blurRadiusMinusButton;
+@property (nonatomic, strong) UIButton *blurRadiusPlusButton;
+@property (nonatomic, assign) CGFloat panelTransparencyValue;
+@property (nonatomic, strong) UILabel *panelTransparencyValueLabel;
+@property (nonatomic, strong) UIButton *panelTransparencyMinusButton;
+@property (nonatomic, strong) UIButton *panelTransparencyPlusButton;
 @property (nonatomic, strong) UISwitch *hideActionButtonsSwitch;
 @property (nonatomic, strong) UISwitch *hideListTitleSwitch;
 @property (nonatomic, strong) UISwitch *replaceExpandButtonSwitch;
@@ -105,6 +117,9 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong, nullable) UIBarButtonItem *saveButtonItem;
 @property (nonatomic, strong, nullable) UIButton *githubButton;
 
+@property (nonatomic, strong, nullable) NSTimer *stepperRepeatTimer;
+@property (nonatomic, copy, nullable) NSString *stepperRepeatActionName;
+@property (nonatomic, assign) NSUInteger stepperRepeatCount;
 @property (nonatomic, strong) NSMutableArray<UIView *> *surfaceViews;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *primaryLabels;
 @property (nonatomic, strong) NSMutableArray<UILabel *> *secondaryLabels;
@@ -220,6 +235,8 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *autoSendRow = [self cilp_makeSwitchRowWithTitle:@"自动发送" toggle:self.autoSendSwitch];
     UIView *autoSendDelayRow = [self cilp_makeAutoSendDelayRow];
     UIView *darkThemeRow = [self cilp_makeSwitchRowWithTitle:@"深色主题" toggle:self.darkThemeSwitch];
+    UIView *blurRadiusRow = [self cilp_makeBlurRadiusRow];
+    UIView *panelTransparencyRow = [self cilp_makePanelTransparencyRow];
     UIView *hideButtonsRow = [self cilp_makeSwitchRowWithTitle:@"隐藏操作按钮" toggle:self.hideActionButtonsSwitch];
     UIView *hideTitleRow = [self cilp_makeSwitchRowWithTitle:@"隐藏顶部标题" toggle:self.hideListTitleSwitch];
     UIView *replaceExpandButtonRow = [self cilp_makeSwitchRowWithTitle:@"替换展开按钮"
@@ -230,6 +247,8 @@ static UIImage *CilpGitHubIcon(void) {
     UIView *separator5 = [self cilp_makeSeparator];
     UIView *separator7 = [self cilp_makeSeparator];
     UIView *separator8 = [self cilp_makeSeparator];
+    UIView *separator9 = [self cilp_makeSeparator];
+    UIView *separator10 = [self cilp_makeSeparator];
 
     UIStackView *behaviorStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         autoPasteRow,
@@ -239,6 +258,10 @@ static UIImage *CilpGitHubIcon(void) {
         autoSendDelayRow,
         separator2,
         darkThemeRow,
+        separator9,
+        blurRadiusRow,
+        separator10,
+        panelTransparencyRow,
         separator3,
         hideButtonsRow,
         separator4,
@@ -259,7 +282,7 @@ static UIImage *CilpGitHubIcon(void) {
         [behaviorStack.trailingAnchor constraintEqualToAnchor:behaviorCard.trailingAnchor],
     ]];
     [self.contentStack addArrangedSubview:behaviorCard];
-    [self cilp_addFooter:@"开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；开启自动发送后，粘贴完成会自动点击发送按钮发出该评论（包含自动粘贴），自动发送间隔可调 0–8 秒；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
+    [self cilp_addFooter:@"开启自动粘贴后，复制条目会自动关闭浮窗、唤出键盘并把文本粘贴到输入框光标处；开启自动发送后，粘贴完成会自动点击发送按钮发出该评论（包含自动粘贴），发送延迟可调 0–8 秒；高斯模糊为 0 时禁用，调大后剪切板背景（含文本列表背景色）呈毛玻璃效果，文字保持清晰；透明度为 0 时不透明，调大后整个面板背景越透；隐藏操作按钮仅在全屏时显示顶部按钮；隐藏顶部标题后列表紧贴小横条；替换展开按钮后原插件入口按钮将不再显示。"
                afterView:behaviorCard];
 
     [self cilp_addSectionTitle:@"自定义入口图标"];
@@ -520,6 +543,8 @@ static UIImage *CilpGitHubIcon(void) {
     [row addSubview:minusButton];
     [row addSubview:valueLabel];
     [row addSubview:plusButton];
+    [self cilp_attachLongPressRepeatToButton:minusButton];
+    [self cilp_attachLongPressRepeatToButton:plusButton];
 
     [NSLayoutConstraint activateConstraints:@[
         [row.heightAnchor constraintGreaterThanOrEqualToConstant:52.0],
@@ -540,6 +565,69 @@ static UIImage *CilpGitHubIcon(void) {
     ]];
 
     return row;
+}
+
+// 所有加减按钮支持长按快速加减：按住先慢后快连发，松手停止；
+// 短按仍是原来的单步。长按手势会取消按钮的触摸，松手不会再多跳一步。
+- (void)cilp_attachLongPressRepeatToButton:(UIButton *)button {
+    NSArray<NSString *> *actions =
+        [button actionsForTarget:self forControlEvent:UIControlEventTouchUpInside];
+    if (actions.count == 0) return;
+    objc_setAssociatedObject(button, kCilpStepperActionNameKey,
+                             actions.firstObject, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    UILongPressGestureRecognizer *longPress =
+        [[UILongPressGestureRecognizer alloc]
+            initWithTarget:self
+                    action:@selector(cilp_stepperLongPress:)];
+    longPress.minimumPressDuration = 0.35;
+    [button addGestureRecognizer:longPress];
+}
+
+- (void)cilp_performStepperActionNamed:(NSString *)actionName {
+    if (actionName.length == 0) return;
+    SEL action = NSSelectorFromString(actionName);
+    if ([self respondsToSelector:action]) {
+        ((void (*)(id, SEL))objc_msgSend)(self, action);
+    }
+}
+
+- (void)cilp_stepperLongPress:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state == UIGestureRecognizerStateBegan) {
+        NSString *actionName = objc_getAssociatedObject(gesture.view,
+                                                        kCilpStepperActionNameKey);
+        self.stepperRepeatActionName = actionName;
+        self.stepperRepeatCount = 0;
+        [self cilp_performStepperActionNamed:actionName];
+        [self cilp_scheduleStepperRepeatWithInterval:0.12];
+    } else if (gesture.state == UIGestureRecognizerStateEnded ||
+               gesture.state == UIGestureRecognizerStateCancelled ||
+               gesture.state == UIGestureRecognizerStateFailed) {
+        [self.stepperRepeatTimer invalidate];
+        self.stepperRepeatTimer = nil;
+        self.stepperRepeatActionName = nil;
+    }
+}
+
+- (void)cilp_scheduleStepperRepeatWithInterval:(NSTimeInterval)interval {
+    [self.stepperRepeatTimer invalidate];
+    __weak CilpSettingsViewController *weakSelf = self;
+    self.stepperRepeatTimer =
+        [NSTimer scheduledTimerWithTimeInterval:interval
+                                        repeats:YES
+                                          block:^(NSTimer *timer) {
+        CilpSettingsViewController *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.stepperRepeatActionName.length == 0) {
+            [timer invalidate];
+            return;
+        }
+        [strongSelf cilp_performStepperActionNamed:strongSelf.stepperRepeatActionName];
+        strongSelf.stepperRepeatCount += 1;
+        if (strongSelf.stepperRepeatCount == 10) {
+            [strongSelf cilp_scheduleStepperRepeatWithInterval:0.06];
+        } else if (strongSelf.stepperRepeatCount == 30) {
+            [strongSelf cilp_scheduleStepperRepeatWithInterval:0.03];
+        }
+    }];
 }
 
 // 与开关行一致的布局：左侧文本，右侧紧凑输入框，不占满整行。
@@ -574,7 +662,7 @@ static UIImage *CilpGitHubIcon(void) {
     self.autoSendDelayValueLabel = CilpSettingsLabel(@"0.5 秒",
         [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium]);
     self.autoSendDelayValueLabel.textAlignment = NSTextAlignmentCenter;
-    self.autoSendDelayValueLabel.accessibilityLabel = @"自动发送间隔";
+    self.autoSendDelayValueLabel.accessibilityLabel = @"发送延迟";
     [self.primaryLabels addObject:self.autoSendDelayValueLabel];
 
     self.autoSendDelayMinusButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -585,7 +673,7 @@ static UIImage *CilpGitHubIcon(void) {
     [self.autoSendDelayMinusButton addTarget:self
                                       action:@selector(cilp_decreaseAutoSendDelay)
                             forControlEvents:UIControlEventTouchUpInside];
-    self.autoSendDelayMinusButton.accessibilityLabel = @"减小自动发送间隔";
+    self.autoSendDelayMinusButton.accessibilityLabel = @"减小发送延迟";
 
     self.autoSendDelayPlusButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.autoSendDelayPlusButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -595,9 +683,9 @@ static UIImage *CilpGitHubIcon(void) {
     [self.autoSendDelayPlusButton addTarget:self
                                      action:@selector(cilp_increaseAutoSendDelay)
                            forControlEvents:UIControlEventTouchUpInside];
-    self.autoSendDelayPlusButton.accessibilityLabel = @"增大自动发送间隔";
+    self.autoSendDelayPlusButton.accessibilityLabel = @"增大发送延迟";
 
-    return [self cilp_makeStepperRowWithTitle:@"自动发送间隔"
+    return [self cilp_makeStepperRowWithTitle:@"发送延迟"
                                   minusButton:self.autoSendDelayMinusButton
                                    valueLabel:self.autoSendDelayValueLabel
                                    plusButton:self.autoSendDelayPlusButton];
@@ -616,6 +704,104 @@ static UIImage *CilpGitHubIcon(void) {
 - (void)cilp_increaseAutoSendDelay {
     self.autoSendDelayValue = MIN(8.0, self.autoSendDelayValue + 0.5);
     [self cilp_updateAutoSendDelayLabel];
+}
+
+- (UIView *)cilp_makeBlurRadiusRow {
+    self.blurRadiusValue = 0.0;
+    self.blurRadiusValueLabel = CilpSettingsLabel(@"0.0",
+        [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium]);
+    self.blurRadiusValueLabel.textAlignment = NSTextAlignmentCenter;
+    self.blurRadiusValueLabel.accessibilityLabel = @"高斯模糊";
+    [self.primaryLabels addObject:self.blurRadiusValueLabel];
+
+    self.blurRadiusMinusButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.blurRadiusMinusButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImage *minusImage = [[UIImage systemImageNamed:@"minus"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.blurRadiusMinusButton setImage:minusImage forState:UIControlStateNormal];
+    [self.blurRadiusMinusButton addTarget:self
+                                   action:@selector(cilp_decreaseBlurRadius)
+                         forControlEvents:UIControlEventTouchUpInside];
+    self.blurRadiusMinusButton.accessibilityLabel = @"减小高斯模糊";
+
+    self.blurRadiusPlusButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.blurRadiusPlusButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImage *plusImage = [[UIImage systemImageNamed:@"plus"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.blurRadiusPlusButton setImage:plusImage forState:UIControlStateNormal];
+    [self.blurRadiusPlusButton addTarget:self
+                                  action:@selector(cilp_increaseBlurRadius)
+                        forControlEvents:UIControlEventTouchUpInside];
+    self.blurRadiusPlusButton.accessibilityLabel = @"增大高斯模糊";
+
+    return [self cilp_makeStepperRowWithTitle:@"高斯模糊"
+                                  minusButton:self.blurRadiusMinusButton
+                                   valueLabel:self.blurRadiusValueLabel
+                                   plusButton:self.blurRadiusPlusButton];
+}
+
+- (void)cilp_updateBlurRadiusLabel {
+    self.blurRadiusValueLabel.text =
+        [NSString stringWithFormat:@"%.1f", self.blurRadiusValue];
+}
+
+- (void)cilp_decreaseBlurRadius {
+    self.blurRadiusValue = MAX(0.0, round((self.blurRadiusValue - 0.1) * 10.0) / 10.0);
+    [self cilp_updateBlurRadiusLabel];
+}
+
+- (void)cilp_increaseBlurRadius {
+    self.blurRadiusValue = MIN(30.0, round((self.blurRadiusValue + 0.1) * 10.0) / 10.0);
+    [self cilp_updateBlurRadiusLabel];
+}
+
+- (UIView *)cilp_makePanelTransparencyRow {
+    self.panelTransparencyValue = 0.0;
+    self.panelTransparencyValueLabel = CilpSettingsLabel(@"0%",
+        [UIFont systemFontOfSize:15.0 weight:UIFontWeightMedium]);
+    self.panelTransparencyValueLabel.textAlignment = NSTextAlignmentCenter;
+    self.panelTransparencyValueLabel.accessibilityLabel = @"透明度";
+    [self.primaryLabels addObject:self.panelTransparencyValueLabel];
+
+    self.panelTransparencyMinusButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.panelTransparencyMinusButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImage *minusImage = [[UIImage systemImageNamed:@"minus"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.panelTransparencyMinusButton setImage:minusImage forState:UIControlStateNormal];
+    [self.panelTransparencyMinusButton addTarget:self
+                                          action:@selector(cilp_decreasePanelTransparency)
+                                forControlEvents:UIControlEventTouchUpInside];
+    self.panelTransparencyMinusButton.accessibilityLabel = @"减小透明度";
+
+    self.panelTransparencyPlusButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.panelTransparencyPlusButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImage *plusImage = [[UIImage systemImageNamed:@"plus"]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.panelTransparencyPlusButton setImage:plusImage forState:UIControlStateNormal];
+    [self.panelTransparencyPlusButton addTarget:self
+                                         action:@selector(cilp_increasePanelTransparency)
+                               forControlEvents:UIControlEventTouchUpInside];
+    self.panelTransparencyPlusButton.accessibilityLabel = @"增大透明度";
+
+    return [self cilp_makeStepperRowWithTitle:@"透明度"
+                                  minusButton:self.panelTransparencyMinusButton
+                                   valueLabel:self.panelTransparencyValueLabel
+                                   plusButton:self.panelTransparencyPlusButton];
+}
+
+- (void)cilp_updatePanelTransparencyLabel {
+    self.panelTransparencyValueLabel.text =
+        [NSString stringWithFormat:@"%.0f%%", self.panelTransparencyValue];
+}
+
+- (void)cilp_decreasePanelTransparency {
+    self.panelTransparencyValue = MAX(0.0, self.panelTransparencyValue - 1.0);
+    [self cilp_updatePanelTransparencyLabel];
+}
+
+- (void)cilp_increasePanelTransparency {
+    self.panelTransparencyValue = MIN(100.0, self.panelTransparencyValue + 1.0);
+    [self cilp_updatePanelTransparencyLabel];
 }
 
 - (UIView *)cilp_makeSeparator {
@@ -728,6 +914,10 @@ static UIImage *CilpGitHubIcon(void) {
     self.autoSendDelayValue = config.autoSendDelay;
     [self cilp_updateAutoSendDelayLabel];
     self.darkThemeSwitch.on = config.darkTheme;
+    self.blurRadiusValue = config.blurRadius;
+    [self cilp_updateBlurRadiusLabel];
+    self.panelTransparencyValue = config.panelTransparency;
+    [self cilp_updatePanelTransparencyLabel];
     self.triggerIconField.text = config.triggerIconName;
     self.listTopSpacingLabel.text = [NSString stringWithFormat:@"%.0f", config.listTopSpacing];
     self.headerButtonSpacingLabel.text = [NSString stringWithFormat:@"%.0f", config.headerButtonSpacing];
@@ -908,6 +1098,8 @@ static UIImage *CilpGitHubIcon(void) {
                                autoSendAfterPaste:self.autoSendSwitch.isOn
                                 autoSendDelay:self.autoSendDelayValue
                                           darkTheme:self.darkThemeSwitch.isOn
+                                         blurRadius:self.blurRadiusValue
+                                panelTransparency:self.panelTransparencyValue
                                   triggerIconName:triggerIconName
                                 hideActionButtons:self.hideActionButtonsSwitch.isOn
                                   listTopSpacing:listTopSpacing

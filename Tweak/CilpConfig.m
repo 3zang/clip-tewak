@@ -11,6 +11,8 @@ static NSString * const kCilpAutoPasteAfterCopyKey = @"com.oaife.cilptweak.autoP
 static NSString * const kCilpAutoSendAfterPasteKey = @"com.oaife.cilptweak.autoSendAfterPaste";
 static NSString * const kCilpAutoSendDelayKey = @"com.oaife.cilptweak.autoSendDelay";
 static NSString * const kCilpDarkThemeKey = @"com.oaife.cilptweak.darkTheme";
+static NSString * const kCilpBlurRadiusKey = @"com.oaife.cilptweak.blurRadius";
+static NSString * const kCilpPanelTransparencyKey = @"com.oaife.cilptweak.panelTransparency";
 static NSString * const kCilpTriggerIconNameKey = @"com.oaife.cilptweak.triggerIconName";
 static NSString * const kCilpHideActionButtonsKey = @"com.oaife.cilptweak.hideActionButtons";
 static NSString * const kCilpListTopSpacingKey = @"com.oaife.cilptweak.listTopSpacing";
@@ -52,6 +54,8 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpAutoSendAfterPasteKey: @NO,
             kCilpAutoSendDelayKey: @0.5,
             kCilpDarkThemeKey: @YES,
+            kCilpBlurRadiusKey: @0.0,
+            kCilpPanelTransparencyKey: @0.0,
             kCilpTriggerIconNameKey: @"",
             kCilpHideActionButtonsKey: @NO,
             kCilpListTopSpacingKey: @8.0,
@@ -100,6 +104,22 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 
 - (BOOL)darkTheme {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpDarkThemeKey];
+}
+
+- (CGFloat)blurRadius {
+    CGFloat value = [[NSUserDefaults standardUserDefaults] doubleForKey:kCilpBlurRadiusKey];
+    if (!isfinite(value)) return 0.0;
+    if (value < 0.0) value = 0.0;
+    if (value > 30.0) value = 30.0;
+    return round(value * 10.0) / 10.0;
+}
+
+- (CGFloat)panelTransparency {
+    CGFloat value = [[NSUserDefaults standardUserDefaults] doubleForKey:kCilpPanelTransparencyKey];
+    if (!isfinite(value)) return 0.0;
+    if (value < 0.0) value = 0.0;
+    if (value > 100.0) value = 100.0;
+    return round(value);
 }
 
 - (NSString *)triggerIconName {
@@ -202,6 +222,8 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
         autoSendAfterPaste:(BOOL)autoSendAfterPaste
              autoSendDelay:(NSTimeInterval)autoSendDelay
                    darkTheme:(BOOL)darkTheme
+                    blurRadius:(CGFloat)blurRadius
+             panelTransparency:(CGFloat)panelTransparency
                triggerIconName:(NSString *)triggerIconName
              hideActionButtons:(BOOL)hideActionButtons
                listTopSpacing:(CGFloat)listTopSpacing
@@ -225,6 +247,15 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
         iconName = @"";
     }
     [defaults setBool:darkTheme forKey:kCilpDarkThemeKey];
+    if (!isfinite(blurRadius)) blurRadius = 0.0;
+    if (blurRadius < 0.0) blurRadius = 0.0;
+    if (blurRadius > 30.0) blurRadius = 30.0;
+    [defaults setDouble:round(blurRadius * 10.0) / 10.0 forKey:kCilpBlurRadiusKey];
+    if (!isfinite(panelTransparency)) panelTransparency = 0.0;
+    if (panelTransparency < 0.0) panelTransparency = 0.0;
+    if (panelTransparency > 100.0) panelTransparency = 100.0;
+    [defaults setDouble:round(panelTransparency)
+                 forKey:kCilpPanelTransparencyKey];
     [defaults setObject:iconName forKey:kCilpTriggerIconNameKey];
     [defaults setBool:hideActionButtons forKey:kCilpHideActionButtonsKey];
     if (!isfinite(listTopSpacing)) listTopSpacing = 8.0;

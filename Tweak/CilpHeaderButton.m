@@ -440,9 +440,12 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
     __weak typeof(self) weakSelf = self;
     [[CilpClipboardImporter sharedImporter]
         importCurrentClipboardWithCompletion:^(BOOL success, NSString *message) {
-            [CilpToast showMessage:message];
             if (success) {
+                // 上传成功只保留图标动画和触感反馈，不再弹提示；
+                // 只有失败时才显示提示，免得出错了没动静。
                 [weakSelf cilp_showImportSuccessIcon];
+            } else {
+                [CilpToast showMessage:message];
             }
         }];
 }

@@ -28,6 +28,8 @@ static NSString * const kCilpClipboardCellIdentifier = @"CilpClipboardCell";
 @property (nonatomic, strong) UIView *topCoverView;
 @property (nonatomic, strong) CAGradientLayer *topGradientLayer;
 @property (nonatomic, strong) CAGradientLayer *topBlurMaskLayer;
+@property (nonatomic, strong) CALayer *panelBlurBackdropLayer;
+@property (nonatomic, strong) UIView *panelBlurTintView;
 
 - (void)closePanelWithCompletion:(nullable void (^)(void))completion;
 
@@ -120,9 +122,9 @@ static NSString *CilpSelectedTextOfEditableView(UIView *view) {
     return @"";
 }
 
-static BOOL CilpPasteTextIntoEditableView(UIView *view, NSString *text) {
+static BOOL CilpInsertTextIntoEditableView(UIView *view, NSString *text, BOOL activateKeyboard) {
     if (!view || text.length == 0) return NO;
-    if (!view.isFirstResponder && ![view becomeFirstResponder]) return NO;
+    if (activateKeyboard && !view.isFirstResponder && ![view becomeFirstResponder]) return NO;
 
     NSString *before = CilpTextOfEditableView(view);
     NSString *selectedBefore = CilpSelectedTextOfEditableView(view);
@@ -138,8 +140,10 @@ static BOOL CilpPasteTextIntoEditableView(UIView *view, NSString *text) {
         }
     }
 
-    // insertText: 被宿主拦截时，再退到真正的粘贴动作（剪贴板里已是这段文本）。
-    if ([view respondsToSelector:@selector(paste:)] &&
+    // insertText: 被宿主拦截时，再退到真正的粘贴动作（剪贴板里已是这段文本）；
+    // 静默插入不走粘贴动作，避免在未激活输入框时触发菜单等副作用。
+    if (activateKeyboard &&
+        [view respondsToSelector:@selector(paste:)] &&
         [view canPerformAction:@selector(paste:) withSender:nil]) {
         [view paste:nil];
         NSString *after = CilpTextOfEditableView(view);
@@ -148,6 +152,10 @@ static BOOL CilpPasteTextIntoEditableView(UIView *view, NSString *text) {
         }
     }
     return NO;
+}
+
+static BOOL CilpPasteTextIntoEditableView(UIView *view, NSString *text) {
+    return CilpInsertTextIntoEditableView(view, text, YES);
 }
 
 // MARK: - 自动发送
@@ -266,8 +274,35 @@ static BOOL CilpTapSendCandidate(UIView *view) {
     return [view accessibilityActivate];
 }
 
-static void CilpVerifyAutoSend(UIView *input, NSString *textBeforeSend) {
+static void CilpVerifyAutoSend(UIView *input,
+                               NSString *textBeforeSend,
+                               BOOL dismissKeyboardAfterSend) {
     __weak UIView *weakInput = input;
+    if (dismissKeyboardAfterSend) {
+        // 发送延迟为 0 时是即点即发，发送成功后不该再把键盘和输入框弹出来：
+        // 发送动作可能赶在键盘动画完成前，宿主随后又把输入框激活。
+        // 只要确认输入已清空（发送被接受），就分几次收起键盘，兜住迟到的弹出；
+        // 没清空说明可能没发出去，不收键盘，留给用户确认。
+        void (^dismissIfSent)(void) = ^{
+            UIView *strongInput = weakInput;
+            if (!strongInput) return;
+            NSString *now = CilpTextOfEditableView(strongInput);
+            if (!now || now.length == 0 ||
+                ![now isEqualToString:textBeforeSend]) {
+                [strongInput resignFirstResponder];
+                [strongInput.window endEditing:YES];
+            }
+        };
+        // 先立即检查一次：发送处理多半同步清空输入，能赶在键盘完全弹起前收回去；
+        // 后面再密排几次兜住异步清空和迟到的弹出。
+        dismissIfSent();
+        for (NSNumber *interval in @[@0.05, @0.12, @0.25, @0.5]) {
+            dispatch_after(
+                dispatch_time(DISPATCH_TIME_NOW,
+                              (int64_t)(interval.doubleValue * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), dismissIfSent);
+        }
+    }
     dispatch_after(
         dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
@@ -282,7 +317,10 @@ static void CilpVerifyAutoSend(UIView *input, NSString *textBeforeSend) {
         });
 }
 
-static void CilpAutoSendComment(UIViewController *controller, UIView *input, NSUInteger attempt) {
+static void CilpAutoSendComment(UIViewController *controller,
+                                UIView *input,
+                                NSUInteger attempt,
+                                BOOL dismissKeyboardAfterSend) {
     NSString *textBeforeSend = CilpTextOfEditableView(input) ?: @"";
     NSString *trimmed = [textBeforeSend stringByTrimmingCharactersInSet:
         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -290,25 +328,28 @@ static void CilpAutoSendComment(UIViewController *controller, UIView *input, NSU
 
     UIView *sendButton = CilpFindSendButton(controller, input);
     if (sendButton && CilpTapSendCandidate(sendButton)) {
-        CilpVerifyAutoSend(input, textBeforeSend);
+        CilpVerifyAutoSend(input, textBeforeSend, dismissKeyboardAfterSend);
         return;
     }
 
     // 粘贴后发送按钮可能才出现/才可用，短暂重试；一旦点过就不再点，避免重复发送。
-    if (attempt >= 8) {
+    // 发送延迟为 0 时重试更密，尽量缩短键盘露脸的时间。
+    NSUInteger maxAttempt = dismissKeyboardAfterSend ? 16 : 8;
+    if (attempt >= maxAttempt) {
         if ([input isKindOfClass:[UITextView class]] &&
             ((UITextView *)input).returnKeyType == UIReturnKeySend) {
             [(UITextView *)input insertText:@"\n"];
-            CilpVerifyAutoSend(input, textBeforeSend);
+            CilpVerifyAutoSend(input, textBeforeSend, dismissKeyboardAfterSend);
             return;
         }
         [CilpToast showMessage:@"未找到发送按钮，请手动发送"];
         return;
     }
+    NSTimeInterval retryInterval = dismissKeyboardAfterSend ? 0.08 : 0.25;
     dispatch_after(
-        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(retryInterval * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
-            CilpAutoSendComment(controller, input, attempt + 1);
+            CilpAutoSendComment(controller, input, attempt + 1, dismissKeyboardAfterSend);
         });
 }
 
@@ -316,16 +357,36 @@ static void CilpAutoPasteText(UIViewController *controller,
                               NSString *text,
                               BOOL autoSend,
                               NSUInteger attempt) {
+    // 粘贴完成到自动发送的发送延迟由设置加减调节控制（0–8 秒，步进 0.5 秒，默认 0.5 秒）；
+    // 延迟为 0 时走静默快路径且发送成功后收起键盘；大于 0 时正常弹出。
+    NSTimeInterval delay = autoSend ? [CilpConfig sharedConfig].autoSendDelay : 0.0;
+    BOOL zeroDelayAutoSend = autoSend && delay <= 0.0;
+
     UIView *target = CilpFindAutoPasteTarget(controller);
+
+    if (zeroDelayAutoSend && target && !target.isFirstResponder &&
+        CilpInsertTextIntoEditableView(target, text, NO)) {
+        // 静默快路径：不激活输入框就把文本插进去并直接点发送，键盘和输入框根本不弹，
+        // 没有一闪而过。文本已插入，后续任何分支都不能再粘贴一次造成重复。
+        NSString *textBeforeSend = CilpTextOfEditableView(target) ?: @"";
+        UIView *sendButton = CilpFindSendButton(controller, target);
+        if (sendButton && CilpTapSendCandidate(sendButton)) {
+            CilpVerifyAutoSend(target, textBeforeSend, YES);
+            return;
+        }
+        // 折叠状态下找不到发送按钮：只能激活输入框让它出现，再走自动发送重试，
+        // 发送成功后立即收起键盘，把露脸时间压到最短。
+        [target becomeFirstResponder];
+        CilpAutoSendComment(controller, target, 0, YES);
+        return;
+    }
+
     if (target && CilpPasteTextIntoEditableView(target, text)) {
         if (autoSend) {
-            // 粘贴完成到自动发送的间隔由设置加减调节控制（0–8 秒，步进 0.5 秒，默认 0.5 秒）；
-            // 间隔为 0 时立即找发送按钮，找不到仍会短暂重试等它可用。
-            NSTimeInterval delay = [CilpConfig sharedConfig].autoSendDelay;
             dispatch_after(
                 dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
                 dispatch_get_main_queue(), ^{
-                    CilpAutoSendComment(controller, target, 0);
+                    CilpAutoSendComment(controller, target, 0, zeroDelayAutoSend);
                 });
         }
         return;
@@ -335,8 +396,9 @@ static void CilpAutoPasteText(UIViewController *controller,
         [CilpToast showMessage:@"自动粘贴失败，已复制到剪贴板"];
         return;
     }
+    NSTimeInterval retryInterval = zeroDelayAutoSend ? 0.08 : 0.25;
     dispatch_after(
-        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(retryInterval * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
             CilpAutoPasteText(controller, text, autoSend, attempt + 1);
         });
@@ -365,6 +427,7 @@ static void CilpAutoPasteText(UIViewController *controller,
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self cilp_applyPanelBlur];
     [self applyListTitleVisibility];
     [self applyListTopSpacing];
     [self refreshActionButtonsVisibility];
@@ -382,6 +445,10 @@ static void CilpAutoPasteText(UIViewController *controller,
     }
     if (self.topBlurMaskLayer) {
         self.topBlurMaskLayer.frame = self.topCoverView.bounds;
+    }
+    if (self.panelBlurBackdropLayer) {
+        UIView *hostView = self.navigationController.view ?: self.view;
+        self.panelBlurBackdropLayer.frame = hostView.bounds;
     }
 }
 
@@ -827,7 +894,88 @@ static void CilpAutoPasteText(UIViewController *controller,
     self.refreshControl.tintColor = [CilpTheme secondaryTextForDarkTheme:darkTheme];
     self.stateLabel.textColor = [CilpTheme secondaryTextForDarkTheme:darkTheme];
     self.stateSpinner.color = [CilpTheme accentForDarkTheme:darkTheme];
+    [self cilp_applyPanelBlur];
     [self.tableView reloadData];
+}
+
+// 高斯模糊与透明度：都为 0 时禁用（不透明主题背景）。
+// 模糊只作用于面板背景（含文本列表背景色），文字本身保持清晰；
+// 透明度单独控制面板背景有多透，可与模糊叠加，也可单独使用。
+- (void)cilp_applyPanelBlur {
+    CilpConfig *config = [CilpConfig sharedConfig];
+    CGFloat radius = config.blurRadius;
+    CGFloat opacity = 1.0 - config.panelTransparency / 100.0;
+    BOOL darkTheme = config.darkTheme;
+    UIView *hostView = self.navigationController.view ?: self.view;
+
+    if (radius <= 0.0 && opacity >= 1.0) {
+        [self.panelBlurBackdropLayer removeFromSuperlayer];
+        self.panelBlurBackdropLayer = nil;
+        [self.panelBlurTintView removeFromSuperview];
+        self.panelBlurTintView = nil;
+        return;
+    }
+
+    if (!self.panelBlurTintView) {
+        UIView *tintView = [[UIView alloc] initWithFrame:hostView.bounds];
+        tintView.translatesAutoresizingMaskIntoConstraints = NO;
+        tintView.userInteractionEnabled = NO;
+        [hostView insertSubview:tintView atIndex:0];
+        [NSLayoutConstraint activateConstraints:@[
+            [tintView.topAnchor constraintEqualToAnchor:hostView.topAnchor],
+            [tintView.leadingAnchor constraintEqualToAnchor:hostView.leadingAnchor],
+            [tintView.trailingAnchor constraintEqualToAnchor:hostView.trailingAnchor],
+            [tintView.bottomAnchor constraintEqualToAnchor:hostView.bottomAnchor],
+        ]];
+        self.panelBlurTintView = tintView;
+    }
+    CGFloat tintAlpha = (radius > 0.0 ? 0.45 : 1.0) * opacity;
+    self.panelBlurTintView.backgroundColor =
+        [[CilpTheme backgroundForDarkTheme:darkTheme] colorWithAlphaComponent:tintAlpha];
+
+    if (radius <= 0.0) {
+        [self.panelBlurBackdropLayer removeFromSuperlayer];
+        self.panelBlurBackdropLayer = nil;
+    } else if (!self.panelBlurBackdropLayer) {
+        Class backdropClass = NSClassFromString(@"CABackdropLayer");
+        if (!backdropClass) return;
+        CALayer *backdropLayer = [backdropClass layer];
+        backdropLayer.frame = hostView.bounds;
+        @try {
+            [backdropLayer setValue:@YES forKey:@"windowServerAware"];
+        } @catch (__unused NSException *exception) {
+        }
+        [hostView.layer insertSublayer:backdropLayer
+                                 below:self.panelBlurTintView.layer];
+        self.panelBlurBackdropLayer = backdropLayer;
+    }
+    self.panelBlurBackdropLayer.frame = hostView.bounds;
+
+    Class filterClass = NSClassFromString(@"CAFilter");
+    if (filterClass) {
+        id blurFilter = [filterClass filterWithName:@"gaussianBlur"];
+        [blurFilter setValue:@(radius) forKey:@"inputRadius"];
+        self.panelBlurBackdropLayer.filters = @[blurFilter];
+    }
+
+    // 背景改透明，让毛玻璃透出来；条目卡片在 cellForRow 里同步半透明。
+    self.view.backgroundColor = [UIColor clearColor];
+    self.tableView.backgroundColor = [UIColor clearColor];
+    self.navigationController.view.backgroundColor = [UIColor clearColor];
+    UINavigationBarAppearance *appearance = [[UINavigationBarAppearance alloc] init];
+    [appearance configureWithTransparentBackground];
+    appearance.shadowColor = [UIColor clearColor];
+    appearance.titleTextAttributes = @{
+        NSForegroundColorAttributeName: [CilpTheme primaryTextForDarkTheme:darkTheme]
+    };
+    appearance.largeTitleTextAttributes = @{
+        NSForegroundColorAttributeName: [CilpTheme primaryTextForDarkTheme:darkTheme]
+    };
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    bar.standardAppearance = appearance;
+    bar.scrollEdgeAppearance = appearance;
+    bar.compactAppearance = appearance;
+    bar.translucent = YES;
 }
 
 #pragma mark - UITableViewDataSource / UITableViewDelegate
@@ -850,8 +998,16 @@ static void CilpAutoPasteText(UIViewController *controller,
     cell.textLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     cell.textLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
     cell.textLabel.textColor = [CilpTheme primaryTextForDarkTheme:darkTheme];
-    cell.backgroundColor = [CilpTheme surfaceForDarkTheme:darkTheme];
-    cell.contentView.backgroundColor = [CilpTheme surfaceForDarkTheme:darkTheme];
+    UIColor *surfaceColor = [CilpTheme surfaceForDarkTheme:darkTheme];
+    CilpConfig *config = [CilpConfig sharedConfig];
+    CGFloat opacity = 1.0 - config.panelTransparency / 100.0;
+    if (config.blurRadius > 0.0 || opacity < 1.0) {
+        // 列表背景色跟随模糊/透明度，文字保持清晰。
+        CGFloat surfaceAlpha = (config.blurRadius > 0.0 ? 0.55 : 1.0) * opacity;
+        surfaceColor = [surfaceColor colorWithAlphaComponent:surfaceAlpha];
+    }
+    cell.backgroundColor = surfaceColor;
+    cell.contentView.backgroundColor = surfaceColor;
     cell.separatorInset = UIEdgeInsetsMake(0.0, 16.0, 0.0, 16.0);
     cell.accessibilityLabel = [NSString stringWithFormat:@"复制：%@", text];
 
@@ -888,9 +1044,12 @@ static void CilpAutoPasteText(UIViewController *controller,
         UIViewController *presenter =
             self.navigationController.presentingViewController ?: self.presentingViewController;
 
+        // 发送延迟为 0 时面板一关就立刻粘贴发送，不再多等，避免键盘一闪而过。
+        NSTimeInterval startDelay =
+            (shouldAutoSend && config.autoSendDelay <= 0.0) ? 0.05 : 0.3;
         [self closePanelWithCompletion:^{
             dispatch_after(
-                dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)),
+                dispatch_time(DISPATCH_TIME_NOW, (int64_t)(startDelay * NSEC_PER_SEC)),
                 dispatch_get_main_queue(), ^{
                     CilpAutoPasteText(presenter, text, shouldAutoSend, 0);
                 });
