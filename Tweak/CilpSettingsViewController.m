@@ -26,44 +26,28 @@ static UIImage *CilpGitHubIcon(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSString *base64 =
-        @"iVBORw0KGgoAAAANSUhEUgAAAEIAAABCCAYAAADjVADoAAAAAXNSR0IArs4c6QAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAAB"
-        @"AAAAGgAAAAAAAqACAAQAAAABAAAAQqADAAQAAAABAAAAQgAAAADLZaMtAAAKCUlEQVR4Ad1cB3AUxxJtLSIIMBkkEUwQIpkc"
-        @"RRYFBgRFKIwJxpgMhaHqAwLqg3EiY/wtLPQ/8AlWfcAYMMKFDBgQWRgMFiATyiAyIofC5Hzut8Vtre72brfvTqer/6rEzu3M"
-        @"9PT0Tuju6SHIxiA/4/Xr1/To0SN6+PCh+ofmCxYsqP4VKFCAFEXxM0dEwdndIjp7YP9++u3gQco4fZrOnj1LFy5coJcvXxo2"
-        @"HRwcTBUqVKCIiAiKrFKFmjRuTFFNm6pCMqzgo5dB2TEibt68SUlJSZS8YQOlp6fTq1evvGI3V65cVKdOHerStSv16NGDSpUq"
-        @"5RU9o8o+FcSuXbvov4sW0e7duwnDPzuAaRMdHU3Dhg9Xn75qwyeC2LJlC8V984369X3FmBU6devWpTFjx1KHDh2sFHdbxitB"
-        @"nDlzhiZPmkR79+5120h2Z7Zs2ZJmzZ6triuetuWRIDDn4+LiKP7bb+nFixeetu3Terlz56Z/jBlDY/gPa4oUYkFcv36dPh45"
-        @"kvbzThCIaNqsGS1YsIBCQ0NF7IkEcejQIRo0cCDduXNH1Ii/CxcvUYISExOpYcOGlpu2rLmkbNtGvXv1CnghoOd3bt+mXu+/"
-        @"TykpKb4VxPr162kgj4QnT55YJpzTBcHrwAED6Cfm3QpMp8aOHTtowEcfudQErTSSk2Wgqf5v+XJq06aNWzbcCuLI4cP0Xs+e"
-        @"9OTxY7dEAj0zJH9+WrduHdWrV88lqy4FgQWxXdu2hF3i/wHh4eGUsn07FStWzLA7hoKAQfphv36EaeEOjdkg6tS5M127elU1"
-        @"qtKPHiV/GbMY8o0aNaIGvDOU4F3i+5Ur6TQbde7Qlj/s8hUrKCgoyKmYofW5ePFiUyGA0sejRmVRby9fvqwyhK3r3r17To35"
-        @"4gX0g6FDh1KfPn2oRMmSGknYIJ99+qn22yixnUfEkiVLaNiwYU7ZTiPi2rVr1KJ5c3pssi6g4QxWsfPz/HPEgwcPKGH+fFq4"
-        @"cCE9f/7cMZvwNWFBvlWoEIXky6fmP+ZV/i8W3q1btwwNNvgpxrJdMYSFkO9NHT1hqPstW7TQvzJMg07qvn0UFhaWJd9JEMPZ"
-        @"qoP5bIaq1aoRrE13OH/+PE355BPKxR2PatKE3qlZk6qwjwFMGA1P0ILVepWn2qlTp+j48eP024EDqrCnz5jhxLy+bUzJyMqV"
-        @"VYeP/r1Rumu3brSIrWQ9sgjicFoadeY5bwWYbyt4XgYSWrHxlZGRYYmljRs3Uv0GDbSyWTTLuHnztAyzREhIiFkRv+cbTVNX"
-        @"TMxjg1EPTRAnTpwgqNFWYbaGWKXjy3ISnrZt3UonT57UmtcE8d2yZdpLK4mLFy9aKea3MlhbMq9cEbWn77MqiGfPnlFycrKI"
-        @"CJywWOEDBRjRUg14A28K6DugCmIru9ru378v6hO2MGyTgYKX7CCSHgOgz1t5igCqIDZv3izuz+w5c6hSpUrietlVoV79+jSJ"
-        @"3YZS/PKm7+r2Wad2bYIL3ioCcesE79AlOrRvT8eOHbPaFVWxS//jD1Kw70qEgBYmTJxouSF/FoSSNlHIG/oOGShpv/8u4rUZ"
-        @"q984bAlUtHv3XarMGqYEkIFyhld/CTp36iQpniNlY4Q8QgbKWTZWJGjEpnegozGb5xJABgoOZCWICKCdwhXflfgAWQLIQJHo"
-        @"D3ny5KH8bMYGOooUKSJiETJQcGxvFVKFxSpdX5eTnnQhVkPBP1bx9OlTv7nirPJkVE567IDBwB9ZVS6N6Bm+k4wgQwJ+eCmZ"
-        @"7mAHI0iR2PColJmZiUdA44rQCoVvRYEPT4Jz585JiudI2fNCHhG/pZQuXVrEbBq78wIdUh5x5qGULVtW1K/UHA4KMWMWhtc+"
-        @"9lJLABkoEUK9HJYdvNOBigPs9b5x44aIPchAqeuBAbV06VJRQ/4svMwD3iCDIDZDbbVr1RLxCu/UHp4i5cqVE9XL7sIYrfBH"
-        @"SI8dUU8pycdm1fiwRgIoVhMnTBA3KGlDWhYnarHjxol5ql69unp0qGpTbdu1k7arnnLNnDlTXC87KmAETBg/XuSZsvNh77sq"
-        @"iJiYGPt70RPnm9OnTxd/BVEjJoUR1YdIujVr1piUNM6O6dhRzdCO/HDwCxe9J2jdujXN/fprv68Zp/78UxXCUQ5H8ASRkZHq"
-        @"Woe6mqGBY3ZXiIqKolatWlHRokUNiyDkGOeOX3z+OUnVW0OCJi9xQDyO1wM4kT0VApro07ev1pI2IhDP0JAPRR2tUUTJY4eA"
-        @"cYZhmMQhOFOnTqW7d+9qRPQJOFAR69gmOpqa8zF9bfaQS81iPT2kYU3igDo1NZV27tzpk1BnqNVpHBpViEMTAE0Q+DH1yy/V"
-        @"YE2k9WjPW9K/ONYakSnA5UuXqCfHVl3ipxny5s1LFSpWpC5dulBsbKxZcS3fvgDiI2RyAIp0S9QIuUiMGj2apkyZouVmEcRt"
-        @"jk9sxncjjE6wENixevVqqsbbDQAXOPZsK7Y/grn27NlDUnXeU71A652LBEbBftZA9fFU2hqBOvjiiHY3Avz/fXlOQVgAFpp/"
-        @"WjxZQoymVAhooxYret27d0fSp4jlrVYvBBDPIgi8QHwSomGMgAi7yZMna1mIRcKQNwOmkadAdIsvUaNGDRo0aJATSSdBwEEb"
-        @"Hx/vcoFDWNGRI0dUQlgY/8MB4Ag3cuXp8kRz1XPZnLd1XwER/PMTEghPR2RZI/SZuIIwa9Ys/Sst3Y2HKwLF9IBLfNOmTYS9"
-        @"Hfe1wtnPgfA/6BhGwV/6umbp6jxCfRGl9xlv7yP5ZoERXAoCq/SQwYPJ6KQc2+EO3sYQGOYPYFv3Vj8xCiDT8+40NeyZGPbx"
-        @"rELX5Eg4R+DiymiOsZSE6jjSkPwGL94AIQO4aOMOLgWBSlA6Vq1aZRgHga2tL2uj0pN0d8y4yvNGh6hStSqt5Og/Mye1W0GA"
-        @"MUS3rv3xR8MT5oN8lxNBnpC2q6Hr7VVH8OCpIGBir1271qVpANp2uFwj7AXsTwSp9/vgA7fqbVl21JQvX57gHoeqfp2jeIsX"
-        @"L07JP/9sJ+PRsz5H1SMiWALEieN6QuHChS1VM4zFNqqJDiXxJZDxrCbjIosRoArjT4/CwnNIfV17Wjoi+vfvT4jUhSpgFaZT"
-        @"Q08I8wx6wwxuxOqWaPPBRVirl2mxpiGQ9Ku5c0VCQB9FgrALZfCQIerdhwa6EF57nuPTaicc6+l/W6EBfWUnx4b37t1bX9Vy"
-        @"2iNBgDrMc8x9fAF3VwutdMKMW3f/nUFFtmy/S0ykH9gg9MSesbftsSBAAPs7vsCvfAf0CzbhcWLkCG99EaAXzAqcI2D0zePY"
-        @"8d1s1XZ8425zLCP6zQuRz8CeZNv6pCQbX4u0hYeF2cJCQ23/Tkjwmv60adNUWuXffts2YsQIG98s4qXntdd09QQsb58i6XJh"
-        @"mOsI7y1Tpoy0qmF5nF69xYthdkXs/A1GDdz3H++zRwAAAABJRU5ErkJggg==";
+        @"iVBORw0KGgoAAAANSUhEUgAAAEIAAABCCAYAAADjVADoAAAGJUlEQVR42t2be2wUVRTGfzttEWxt0GqpIlgsCBHrq0hotIoSJfio"
+        @"wRcxRmNQg0Sx4CM+IBrjK0FQ/5BooCrRRCUhWjQiVokQrI9iQRClVh4SiC2lKNa21NqHf9yzdTLO7M6dmd2d8Us2m3bn3rnzzb3n"
+        @"nO/cc2NkBgaQC+TJB6BDPp1Af7oHFEvDPfKAcmAycAZQAhQD2Q7X9wK/ALuBJqAe+EpIihwRhcB1QCVwDpDls78+YBvwAfAe0Bp2"
+        @"IqYCc4BLZPqnAv3ABmC5fIeKiOnA/fL204nvgBeBTzJNxFjgOaCCzGIT8IjYFU/I8tHuAeAVYAyZx2nAbbIc64GBdMyIIiGgnHDi"
+        @"S2AucDCVRFwArAQKCDfagNuBb1OxNC4H3gTyCT+OBWYCPwB7giRiprirIUQHOcC1wF6gMYilcZnMhGyiiV7gVuBzP0ScD6yWqRZl"
+        @"dAHXA1u9EFEArBcv8X9AMzAN+E3HRsSAaqA0Sef1YjuapK+iNAm5+JT/BqgB1gIjk3iz44AJwPt2Pzqt+7vENiTDMkt4Owq4RVzX"
+        @"8BQRcFBe0rvAIYsGeSpJ22nAncAKN0vjZKDOhV3olxC7y4H9ecDdDp6mVxRkO9At/xsm5J3kINg6RVdUm9pYw/0vXBDZCVwItCQj"
+        @"YrnI52RoFLWZCGOAZ0zTeIcso5YEYbABnAKMB84CpgjZC62Dt3mpuyThkwxrRCU7ElEGfORyiq6XZRAmbALGubz2KqDBzL4Z8zVu"
+        @"ejSkbtItqqzTMI6JEkbrhLFhDK3d4grgTDsiZnuQvmGCIS5UB7OtRBwDXKPZSYlY+LBgoodZWinPPkjEdA+qslvcZJhElu42QL4s"
+        @"kUEiZni48cNuJW6asAWVNtTFDLP73I5KwbtFGF1n/HlqXUgDM1qBsw3xu4WaN1wcUmE14GFshcA4A5ik2bAOtdkSVnwqEaYOJhli"
+        @"/XWwNgKSW3eMJYaIFR3UR4CIzZrXjzVQG7I62BMBInQ3eooNzfihR2Rs2HFEN54w+Lc+wQ36iQb6NK/PNVzq9ziGkr5UnB8M07w+"
+        @"z/DwlvMiQISuXOgzNDU8wKkRIEJXhR41PBi/0yNAhO4YOwzgV81GZREgQneMzQZwQLNRRchJiKGy1Do4YHiIy0sJR3GIE6YAIzTb"
+        @"7DI8Cqg7QkyEl7Fti6HSbd9rNuyWJbI/ZCSUSj5CN9YpNVDbZo2aDYcCz4csuBoCvOBhTDuBQ/FU3WcebjwVeCxEBnIJepkpzM8e"
+        @"J+JjjwOYByzK8MzIAV4CbvLYfh2WB6hDP0kTx0bgwQzYjAlCwrke2/8cDwfM9RG5wMUODb6WPES+g6ApRtU5Hi+d/5liAsajNoUX"
+        @"ozaMvWIZksQxz4jhqE3RXJskR4WIsxxUCc7jwAkOnQ+gah03oLbpt3uQxXZqsgy4CLiUYEqdO1ClUe3YrO0nUMWaVtSiaq3b5O/R"
+        @"qNqq0S5u+Beqsu1DYKkHA1iBKkAJ2g69DDxtvpkZJ6LORtjtYLUCs8TdgNoGqHWp/btk2emG817jgmRolwh0sJ7KWhbQhqpKsUMh"
+        @"8I6QFTc0bneWVnogAQn0alJgY5ZgKSqzK9GpThBgFQHPmv5eIVM+GVb7GPSagEn4EXjD+k87InqA+xIYuErgPJNhnIsqN3LKdHmJ"
+        @"XLG49aDwN3CvfP/HIDmhCnjU4bcaVKGY1YVeKb49W/IcmyXG6Pb5AI0EU6X3JOpkATpExIDXsd8p7xM31pSmwKkB/fSb3RKb4/Rj"
+        @"onNXAxJC77D5LUuCkXSVDw34bL8FWJDogmQH0DqAm7Hf3SpFFX0WpoEIP+7zJ1QJQ5cfIuLG7gbsM1mTJXpckGDqZmWQiJ3AjcDv"
+        @"Qd6gAHg7SXi7H9iHKj3MRVXxHgau9knEVulLB/Wo4wl/uLlY5wzGYdQBlqXybYdR8jHjSAZmxFsiynrcNtA9pNolccNCDZcYxEFY"
+        @"t310iNt/SIcEP4N8DVXp3hAiIjaismarUsm0HXbL2q8i8dHCVB2NjmMv6ljELI96JpBBDsgbKBcJ3+wQfPlFn0N2ab6o2nWEDDli"
+        @"SFcJKS3APQH0u0j62ge8KlFtFMoTBnMbIwPsbwR6tRxa+AeH6Sse1TUYgAAAAABJRU5ErkJggg==";
         NSData *data = [[NSData alloc] initWithBase64EncodedString:base64
                                                             options:NSDataBase64DecodingIgnoreUnknownCharacters];
         UIImage *image = data ? [UIImage imageWithData:data scale:3.0] : nil;
@@ -101,6 +85,7 @@ static UIImage *CilpGitHubIcon(void) {
 @property (nonatomic, strong) UISwitch *replaceExpandButtonSwitch;
 @property (nonatomic, strong, nullable) UIBarButtonItem *saveButtonItem;
 @property (nonatomic, strong, nullable) UIButton *githubButton;
+@property (nonatomic, strong, nullable) UIButton *telegramButton;
 @property (nonatomic, strong, nullable) UILabel *cloudMenuDetailLabel;
 
 @property (nonatomic, strong, nullable) NSTimer *stepperRepeatTimer;
@@ -372,12 +357,44 @@ static UIImage *CilpGitHubIcon(void) {
            forControlEvents:UIControlEventTouchUpInside];
     self.githubButton = githubButton;
 
-    [githubContainer addSubview:githubButton];
+    UIButton *telegramButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    telegramButton.translatesAutoresizingMaskIntoConstraints = NO;
+    UIButtonConfiguration *telegramConfiguration =
+        [UIButtonConfiguration plainButtonConfiguration];
+    telegramConfiguration.image = [UIImage systemImageNamed:@"paperplane.fill"];
+    telegramConfiguration.title = @"Telegram";
+    telegramConfiguration.imagePadding = 6.0;
+    telegramConfiguration.contentInsets = NSDirectionalEdgeInsetsMake(8.0, 12.0, 8.0, 12.0);
+    telegramConfiguration.baseForegroundColor =
+        [CilpTheme primaryTextForDarkTheme:[CilpConfig sharedConfig].darkTheme];
+    telegramConfiguration.titleTextAttributesTransformer =
+        ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+            NSMutableDictionary<NSAttributedStringKey, id> *result = [incoming mutableCopy];
+            result[NSFontAttributeName] =
+                [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+            return result;
+        };
+    telegramButton.configuration = telegramConfiguration;
+    telegramButton.tintColor = telegramConfiguration.baseForegroundColor;
+    telegramButton.accessibilityLabel = @"Telegram 频道";
+    telegramButton.accessibilityIdentifier = @"CilpTelegramButton";
+    [telegramButton addTarget:self
+                       action:@selector(cilp_openTelegram)
+             forControlEvents:UIControlEventTouchUpInside];
+    self.telegramButton = telegramButton;
+
+    UIStackView *linksStack = [[UIStackView alloc]
+        initWithArrangedSubviews:@[githubButton, telegramButton]];
+    linksStack.translatesAutoresizingMaskIntoConstraints = NO;
+    linksStack.axis = UILayoutConstraintAxisHorizontal;
+    linksStack.spacing = 8.0;
+    linksStack.alignment = UIStackViewAlignmentCenter;
+    [githubContainer addSubview:linksStack];
     [NSLayoutConstraint activateConstraints:@[
-        [githubButton.centerXAnchor constraintEqualToAnchor:githubContainer.centerXAnchor],
-        [githubButton.centerYAnchor constraintEqualToAnchor:githubContainer.centerYAnchor],
-        [githubButton.widthAnchor constraintGreaterThanOrEqualToConstant:96.0],
+        [linksStack.centerXAnchor constraintEqualToAnchor:githubContainer.centerXAnchor],
+        [linksStack.centerYAnchor constraintEqualToAnchor:githubContainer.centerYAnchor],
         [githubButton.heightAnchor constraintEqualToConstant:44.0],
+        [telegramButton.heightAnchor constraintEqualToConstant:44.0],
     ]];
     [self.contentStack addArrangedSubview:githubContainer];
     [self.contentStack setCustomSpacing:8.0 afterView:githubContainer];
@@ -904,6 +921,12 @@ static UIImage *CilpGitHubIcon(void) {
     }
 }
 
+- (void)cilp_openTelegram {
+    NSURL *url = [NSURL URLWithString:@"https://t.me/zang_daily/"];
+    if (!url) return;
+    [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+}
+
 - (void)cilp_openGitHub {
     NSURL *url = [NSURL URLWithString:@"https://github.com/3zang/clip-tewak"];
     if (!url) return;
@@ -925,6 +948,14 @@ static UIImage *CilpGitHubIcon(void) {
     UIColor *primaryColor = [CilpTheme primaryTextForDarkTheme:darkTheme];
     self.navigationController.navigationBar.tintColor = primaryColor;
     self.saveButtonItem.tintColor = primaryColor;
+    if (self.telegramButton) {
+        self.telegramButton.tintColor = primaryColor;
+        UIButtonConfiguration *telegramConfiguration = self.telegramButton.configuration;
+        if (telegramConfiguration) {
+            telegramConfiguration.baseForegroundColor = primaryColor;
+            self.telegramButton.configuration = telegramConfiguration;
+        }
+    }
     if (self.githubButton) {
         self.githubButton.tintColor = primaryColor;
         UIButtonConfiguration *configuration = self.githubButton.configuration;

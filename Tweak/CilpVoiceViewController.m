@@ -50,6 +50,7 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
 @property (nonatomic, assign) NSInteger pageNumber;
 @property (nonatomic, assign) BOOL hasMore;
 @property (nonatomic, assign) BOOL loading;
+@property (nonatomic, assign) BOOL forceRefreshMyVoices;
 @property (nonatomic, strong, nullable) AVPlayer *samplePlayer;
 @end
 
@@ -85,7 +86,7 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
     [self.tableView registerClass:[UITableViewCell class]
            forCellReuseIdentifier:@"CilpVoiceCell"];
     UIRefreshControl *refresh = [[UIRefreshControl alloc] init];
-    [refresh addTarget:self action:@selector(reloadVoices)
+    [refresh addTarget:self action:@selector(pullToRefresh)
       forControlEvents:UIControlEventValueChanged];
     self.tableView.refreshControl = refresh;
     [self.view addSubview:self.tableView];
@@ -136,8 +137,122 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
     [self reloadVoices];
 }
 
+static NSString * const kCilpFavoriteVoicesKey = @"com.oaife.cilptweak.favoriteVoices";
+static NSString * const kCilpMyVoicesCacheKey = @"com.oaife.cilptweak.myVoicesCache";
+
+- (NSDictionary *)dictionaryFromVoice:(CilpFishVoice *)voice {
+    return @{
+        @"id": voice.voiceID ?: @"",
+        @"title": voice.title ?: @"",
+        @"desc": voice.voiceDescription ?: @"",
+        @"sample": voice.sampleAudioURLString ?: @"",
+        @"author": voice.authorName ?: @"",
+        @"tasks": @(voice.taskCount),
+    };
+}
+
+- (CilpFishVoice *)voiceFromDictionary:(NSDictionary *)dict {
+    CilpFishVoice *voice = [[CilpFishVoice alloc] init];
+    voice.voiceID = dict[@"id"];
+    voice.title = dict[@"title"];
+    voice.voiceDescription = dict[@"desc"];
+    NSString *sample = dict[@"sample"];
+    voice.sampleAudioURLString = sample.length ? sample : nil;
+    NSString *author = dict[@"author"];
+    voice.authorName = author.length ? author : nil;
+    voice.taskCount = [dict[@"tasks"] integerValue];
+    return voice;
+}
+
+- (NSMutableArray<CilpFishVoice *> *)favoriteVoices {
+    NSArray *stored = [[NSUserDefaults standardUserDefaults]
+        arrayForKey:kCilpFavoriteVoicesKey];
+    NSMutableArray<CilpFishVoice *> *result = [NSMutableArray array];
+    for (NSDictionary *dict in stored ?: @[]) {
+        if ([dict isKindOfClass:[NSDictionary class]]) {
+            [result addObject:[self voiceFromDictionary:dict]];
+        }
+    }
+    return result;
+}
+
+- (BOOL)isFavoriteVoice:(CilpFishVoice *)voice {
+    for (CilpFishVoice *favorite in [self favoriteVoices]) {
+        if ([favorite.voiceID isEqualToString:voice.voiceID]) return YES;
+    }
+    return NO;
+}
+
+- (void)toggleFavoriteVoice:(CilpFishVoice *)voice {
+    NSMutableArray<CilpFishVoice *> *favorites = [self favoriteVoices];
+    BOOL removed = NO;
+    for (NSInteger i = (NSInteger)favorites.count - 1; i >= 0; i--) {
+        if ([favorites[(NSUInteger)i].voiceID isEqualToString:voice.voiceID]) {
+            [favorites removeObjectAtIndex:(NSUInteger)i];
+            removed = YES;
+        }
+    }
+    if (!removed) [favorites insertObject:voice atIndex:0];
+    NSMutableArray<NSDictionary *> *stored = [NSMutableArray array];
+    for (CilpFishVoice *favorite in favorites) {
+        [stored addObject:[self dictionaryFromVoice:favorite]];
+    }
+    [[NSUserDefaults standardUserDefaults] setObject:stored
+                                              forKey:kCilpFavoriteVoicesKey];
+    [CilpToast showMessage:removed ? @"已取消收藏" : @"已收藏到我的音色"];
+}
+
+/// 我的音色 = 收藏（本地）+ 自己克隆的音色（本地缓存），搜索在本地过滤。
+- (void)showMyVoicesFromCache {
+    [self.voices removeAllObjects];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (CilpFishVoice *favorite in [self favoriteVoices]) {
+        [self.voices addObject:favorite];
+        [seen addObject:favorite.voiceID ?: @""];
+    }
+    NSArray *cached = [[NSUserDefaults standardUserDefaults]
+        arrayForKey:kCilpMyVoicesCacheKey];
+    for (NSDictionary *dict in cached ?: @[]) {
+        if (![dict isKindOfClass:[NSDictionary class]]) continue;
+        CilpFishVoice *voice = [self voiceFromDictionary:dict];
+        if ([seen containsObject:voice.voiceID ?: @""]) continue;
+        [self.voices addObject:voice];
+        [seen addObject:voice.voiceID ?: @""];
+    }
+    NSString *keyword = [self.searchBar.text
+        stringByTrimmingCharactersInSet:
+            [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (keyword.length > 0) {
+        NSMutableArray<CilpFishVoice *> *filtered = [NSMutableArray array];
+        for (CilpFishVoice *voice in self.voices) {
+            if ([voice.title containsString:keyword] ||
+                [voice.authorName containsString:keyword]) {
+                [filtered addObject:voice];
+            }
+        }
+        self.voices = filtered;
+    }
+    self.hasMore = NO;
+    [self.tableView reloadData];
+    [self.tableView.refreshControl endRefreshing];
+}
+
+- (void)pullToRefresh {
+    // 下拉才强制从云端更新我的音色缓存。
+    self.forceRefreshMyVoices = YES;
+    [self reloadVoices];
+}
+
 - (void)reloadVoices {
     self.pageNumber = 1;
+    BOOL selfOnly = self.segmentedControl.selectedSegmentIndex == 0;
+    BOOL hasCache = [[NSUserDefaults standardUserDefaults]
+        objectForKey:kCilpMyVoicesCacheKey] != nil;
+    if (selfOnly && hasCache && !self.forceRefreshMyVoices) {
+        // 我的音色默认读本地缓存，不拉云端。
+        [self showMyVoicesFromCache];
+        return;
+    }
     [self.voices removeAllObjects];
     [self loadVoices];
 }
@@ -149,7 +264,7 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
     BOOL selfOnly = self.segmentedControl.selectedSegmentIndex == 0;
     __weak CilpVoiceListViewController *weakSelf = self;
     [[CilpFishClient sharedClient]
-        fetchVoicesWithSearchText:self.searchBar.text
+        fetchVoicesWithSearchText:selfOnly ? @"" : self.searchBar.text
                          selfOnly:selfOnly
                        pageNumber:self.pageNumber
                        completion:^(NSArray<CilpFishVoice *> *voices,
@@ -160,16 +275,35 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
         [strongSelf.tableView.refreshControl endRefreshing];
         if (error) {
             [CilpToast showMessage:error.localizedDescription];
-            [strongSelf.tableView reloadData];
+            if (selfOnly) [strongSelf showMyVoicesFromCache];
+            else [strongSelf.tableView reloadData];
+            return;
+        }
+        if (selfOnly) {
+            // 自己克隆的音色写入本地缓存，之后默认读缓存。
+            NSMutableArray<NSDictionary *> *stored = [NSMutableArray array];
+            if (strongSelf.pageNumber > 1) {
+                NSArray *old = [[NSUserDefaults standardUserDefaults]
+                    arrayForKey:kCilpMyVoicesCacheKey];
+                [stored addObjectsFromArray:old ?: @[]];
+            }
+            for (CilpFishVoice *voice in voices ?: @[]) {
+                [stored addObject:[strongSelf dictionaryFromVoice:voice]];
+            }
+            [[NSUserDefaults standardUserDefaults] setObject:stored
+                                                      forKey:kCilpMyVoicesCacheKey];
+            strongSelf.forceRefreshMyVoices = NO;
+            [strongSelf showMyVoicesFromCache];
+            if (strongSelf.voices.count == 0) {
+                [CilpToast showMessage:@"还没有音色，可在公开音色里左滑收藏，或上传音频克隆"];
+            }
             return;
         }
         [strongSelf.voices addObjectsFromArray:voices ?: @[]];
         strongSelf.hasMore = hasMore;
         [strongSelf.tableView reloadData];
         if (strongSelf.voices.count == 0) {
-            [CilpToast showMessage:selfOnly
-                ? @"还没有克隆音色，可在上一页上传音频克隆"
-                : @"没搜到音色，换个关键词试试"];
+            [CilpToast showMessage:@"没搜到音色，换个关键词试试"];
         }
     }];
 }
@@ -191,6 +325,7 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
     content.text = voice.title.length ? voice.title : @"未命名音色";
     content.textProperties.color = [CilpTheme primaryTextForDarkTheme:dark];
     NSMutableArray<NSString *> *details = [NSMutableArray array];
+    if ([self isFavoriteVoice:voice]) [details addObject:@"★ 已收藏"];
     if (voice.authorName.length) [details addObject:voice.authorName];
     if (voice.taskCount > 0) {
         [details addObject:[NSString stringWithFormat:@"使用 %ld 次", (long)voice.taskCount]];
@@ -239,6 +374,29 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
     } else {
         [self dismissViewControllerAnimated:YES completion:nil];
     }
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView
+    trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.row >= (NSInteger)self.voices.count) return nil;
+    CilpFishVoice *voice = self.voices[(NSUInteger)indexPath.row];
+    BOOL favorite = [self isFavoriteVoice:voice];
+    BOOL selfOnly = self.segmentedControl.selectedSegmentIndex == 0;
+    if (selfOnly && !favorite) return nil;
+    __weak CilpVoiceListViewController *weakSelf = self;
+    UIContextualAction *action = [UIContextualAction
+        contextualActionWithStyle:UIContextualActionStyleNormal
+                            title:favorite ? @"取消收藏" : @"收藏"
+                          handler:^(UIContextualAction *act, UIView *sourceView,
+                                    void (^completionHandler)(BOOL)) {
+        [weakSelf toggleFavoriteVoice:voice];
+        if (selfOnly) [weakSelf showMyVoicesFromCache];
+        else [weakSelf.tableView reloadData];
+        completionHandler(YES);
+    }];
+    action.backgroundColor = [UIColor systemOrangeColor];
+    action.image = [UIImage systemImageNamed:favorite ? @"star.slash" : @"star.fill"];
+    return [UISwipeActionsConfiguration configurationWithActions:@[action]];
 }
 
 - (void)tableView:(UITableView *)tableView
@@ -461,6 +619,11 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
         13, UIFontWeightRegular);
     [self.contentStack addArrangedSubview:hint];
 
+    UIButton *registerButton = [self actionButtonWithTitle:@"去注册 Fish 申请 API Key"
+                                                      icon:@"person.crop.circle.badge.plus"
+                                                    action:@selector(openFishRegistration)];
+    [self.contentStack addArrangedSubview:registerButton];
+
     UIButton *cloneButton = [self actionButtonWithTitle:@"上传音频克隆音色"
                                                    icon:@"waveform.badge.plus"
                                                  action:@selector(startCloneUpload)];
@@ -623,6 +786,24 @@ static UITextField *CilpVoiceField(NSString *placeholder, BOOL secure) {
                                       fishModel:self.modelField.text
                              voicePrefixPattern:self.prefixField.text
                                 voiceAutoRecord:self.autoRecordSwitch.isOn];
+}
+
+- (void)openFishRegistration {
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"提示"
+                         message:@"fish.audio 需要自备代理才能访问，请先开好代理再打开注册页。注册后到 API Keys 页面创建 Key，填回这里即可。"
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消"
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"打开注册页"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        NSURL *url = [NSURL URLWithString:@"https://fish.audio/auth/signup"];
+        [[UIApplication sharedApplication] openURL:url options:@{}
+                                 completionHandler:nil];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)startCloneUpload {
