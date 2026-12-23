@@ -8,6 +8,7 @@ static NSString * const kCilpServerURLKey = @"com.oaife.cilptweak.serverURL";
 static NSString * const kCilpHeaderNameKey = @"com.oaife.cilptweak.headerName";
 static NSString * const kCilpHeaderValueKey = @"com.oaife.cilptweak.headerValue";
 static NSString * const kCilpAutoPasteAfterCopyKey = @"com.oaife.cilptweak.autoPasteAfterCopy";
+static NSString * const kCilpCursorToStartAfterPasteKey = @"com.oaife.cilptweak.cursorToStartAfterPaste";
 static NSString * const kCilpAutoSendAfterPasteKey = @"com.oaife.cilptweak.autoSendAfterPaste";
 static NSString * const kCilpAutoSendDelayKey = @"com.oaife.cilptweak.autoSendDelay";
 static NSString * const kCilpDarkThemeKey = @"com.oaife.cilptweak.darkTheme";
@@ -19,6 +20,14 @@ static NSString * const kCilpListTopSpacingKey = @"com.oaife.cilptweak.listTopSp
 static NSString * const kCilpHideListTitleKey = @"com.oaife.cilptweak.hideListTitle";
 static NSString * const kCilpHeaderButtonSpacingKey = @"com.oaife.cilptweak.headerButtonSpacing";
 static NSString * const kCilpReplaceExpandButtonKey = @"com.oaife.cilptweak.replaceExpandButton";
+static NSString * const kCilpVoiceEnabledKey = @"com.oaife.cilptweak.voiceEnabled";
+static NSString * const kCilpFishAPIKeyKey = @"com.oaife.cilptweak.fishAPIKey";
+static NSString * const kCilpFishBaseURLKey = @"com.oaife.cilptweak.fishBaseURL";
+static NSString * const kCilpFishModelKey = @"com.oaife.cilptweak.fishModel";
+static NSString * const kCilpFishVoiceIDKey = @"com.oaife.cilptweak.fishVoiceID";
+static NSString * const kCilpFishVoiceNameKey = @"com.oaife.cilptweak.fishVoiceName";
+static NSString * const kCilpVoicePrefixPatternKey = @"com.oaife.cilptweak.voicePrefixPattern";
+static NSString * const kCilpVoiceAutoRecordKey = @"com.oaife.cilptweak.voiceAutoRecord";
 
 static NSString *CilpTrimmedString(NSString * _Nullable value) {
     if (![value isKindOfClass:[NSString class]]) return @"";
@@ -51,6 +60,7 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpHeaderNameKey: @"",
             kCilpHeaderValueKey: @"",
             kCilpAutoPasteAfterCopyKey: @NO,
+            kCilpCursorToStartAfterPasteKey: @NO,
             kCilpAutoSendAfterPasteKey: @NO,
             kCilpAutoSendDelayKey: @0.5,
             kCilpDarkThemeKey: @YES,
@@ -62,6 +72,14 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
             kCilpHideListTitleKey: @NO,
             kCilpHeaderButtonSpacingKey: @(-3.0),
             kCilpReplaceExpandButtonKey: @NO,
+            kCilpVoiceEnabledKey: @NO,
+            kCilpFishAPIKeyKey: @"",
+            kCilpFishBaseURLKey: @"https://api.fish.audio",
+            kCilpFishModelKey: @"s2.1-pro-free",
+            kCilpFishVoiceIDKey: @"",
+            kCilpFishVoiceNameKey: @"",
+            kCilpVoicePrefixPatternKey: @"^/",
+            kCilpVoiceAutoRecordKey: @YES,
         }];
     }
     return self;
@@ -88,6 +106,16 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 
 - (BOOL)autoPasteAfterCopy {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpAutoPasteAfterCopyKey];
+}
+
+- (BOOL)cursorToStartAfterPaste {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpCursorToStartAfterPasteKey];
+}
+
+- (void)saveCursorToStartAfterPaste:(BOOL)cursorToStartAfterPaste {
+    [[NSUserDefaults standardUserDefaults] setBool:cursorToStartAfterPaste
+                                            forKey:kCilpCursorToStartAfterPasteKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
 }
 
 - (BOOL)autoSendAfterPaste {
@@ -152,6 +180,100 @@ static NSError *CilpConfigError(NSInteger code, NSString *message) {
 
 - (BOOL)replaceExpandButton {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpReplaceExpandButtonKey];
+}
+
+- (BOOL)voiceEnabled {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpVoiceEnabledKey];
+}
+
+- (NSString *)fishAPIKey {
+    return CilpTrimmedString([[NSUserDefaults standardUserDefaults] stringForKey:kCilpFishAPIKeyKey]);
+}
+
+- (NSString *)fishBaseURLString {
+    NSString *stored = CilpTrimmedString([[NSUserDefaults standardUserDefaults] stringForKey:kCilpFishBaseURLKey]);
+    return stored.length > 0 ? [CilpConfig normalizedServerURLString:stored]
+                             : @"https://api.fish.audio";
+}
+
+- (NSString *)fishModel {
+    NSString *stored = CilpTrimmedString([[NSUserDefaults standardUserDefaults] stringForKey:kCilpFishModelKey]);
+    return stored.length > 0 ? stored : @"s2.1-pro-free";
+}
+
+- (NSString *)fishVoiceID {
+    return CilpTrimmedString([[NSUserDefaults standardUserDefaults] stringForKey:kCilpFishVoiceIDKey]);
+}
+
+- (NSString *)fishVoiceName {
+    return CilpTrimmedString([[NSUserDefaults standardUserDefaults] stringForKey:kCilpFishVoiceNameKey]);
+}
+
+- (NSString *)voicePrefixPattern {
+    NSString *stored = [[NSUserDefaults standardUserDefaults] stringForKey:kCilpVoicePrefixPatternKey];
+    return stored.length > 0 ? stored : @"^/";
+}
+
+- (BOOL)voiceAutoRecord {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kCilpVoiceAutoRecordKey];
+}
+
+- (void)saveVoiceEnabled:(BOOL)voiceEnabled
+              fishAPIKey:(NSString *)fishAPIKey
+       fishBaseURLString:(NSString *)fishBaseURLString
+               fishModel:(NSString *)fishModel
+      voicePrefixPattern:(NSString *)voicePrefixPattern
+         voiceAutoRecord:(BOOL)voiceAutoRecord {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:voiceEnabled forKey:kCilpVoiceEnabledKey];
+    [defaults setObject:CilpTrimmedString(fishAPIKey) forKey:kCilpFishAPIKeyKey];
+    NSString *baseURL = CilpTrimmedString(fishBaseURLString);
+    [defaults setObject:baseURL.length > 0
+        ? [CilpConfig normalizedServerURLString:baseURL]
+        : @"https://api.fish.audio" forKey:kCilpFishBaseURLKey];
+    NSString *model = CilpTrimmedString(fishModel);
+    [defaults setObject:model.length > 0 ? model : @"s2.1-pro-free"
+                 forKey:kCilpFishModelKey];
+    NSString *pattern = voicePrefixPattern.length > 0 ? voicePrefixPattern : @"^/";
+    [defaults setObject:pattern forKey:kCilpVoicePrefixPatternKey];
+    [defaults setBool:voiceAutoRecord forKey:kCilpVoiceAutoRecordKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
+}
+
+- (void)saveCloudEnabled:(BOOL)cloudEnabled
+         serverURLString:(NSString *)serverURLString
+              headerName:(NSString *)headerName
+             headerValue:(NSString *)headerValue {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:cloudEnabled forKey:kCilpCloudEnabledKey];
+    [defaults setObject:[CilpConfig normalizedServerURLString:serverURLString]
+                 forKey:kCilpServerURLKey];
+    [defaults setObject:CilpTrimmedString(headerName) forKey:kCilpHeaderNameKey];
+    [defaults setObject:CilpTrimmedString(headerValue) forKey:kCilpHeaderValueKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
+}
+
+- (void)saveLayoutTriggerIconName:(NSString *)triggerIconName
+                   listTopSpacing:(CGFloat)listTopSpacing
+              headerButtonSpacing:(CGFloat)headerButtonSpacing {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *iconName = CilpTrimmedString(triggerIconName);
+    if (iconName.length > 0 && ![UIImage systemImageNamed:iconName]) iconName = @"";
+    [defaults setObject:iconName forKey:kCilpTriggerIconNameKey];
+    if (!isfinite(listTopSpacing)) listTopSpacing = 8.0;
+    listTopSpacing = MAX(-24.0, MIN(40.0, listTopSpacing));
+    [defaults setDouble:listTopSpacing forKey:kCilpListTopSpacingKey];
+    if (!isfinite(headerButtonSpacing)) headerButtonSpacing = -3.0;
+    headerButtonSpacing = MAX(-24.0, MIN(24.0, headerButtonSpacing));
+    [defaults setDouble:headerButtonSpacing forKey:kCilpHeaderButtonSpacingKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
+}
+
+- (void)saveFishVoiceID:(NSString *)voiceID voiceName:(NSString *)voiceName {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setObject:CilpTrimmedString(voiceID) forKey:kCilpFishVoiceIDKey];
+    [defaults setObject:CilpTrimmedString(voiceName) forKey:kCilpFishVoiceNameKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName:CilpConfigDidChangeNotification object:self];
 }
 
 + (NSString *)normalizedServerURLString:(NSString *)input {

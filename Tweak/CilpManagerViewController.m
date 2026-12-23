@@ -122,6 +122,35 @@ static NSString *CilpSelectedTextOfEditableView(UIView *view) {
     return @"";
 }
 
+static void CilpMoveCursorToStart(UIView *view) {
+    // 宿主输入框可能是包着 UITextView 的自定义视图，递归找真正的文本控件。
+    if ([view isKindOfClass:[UITextView class]]) {
+        ((UITextView *)view).selectedRange = NSMakeRange(0, 0);
+        return;
+    }
+    if ([view isKindOfClass:[UITextField class]]) {
+        UITextField *field = (UITextField *)view;
+        UITextPosition *start = field.beginningOfDocument;
+        field.selectedTextRange = [field textRangeFromPosition:start toPosition:start];
+        return;
+    }
+    for (UIView *subview in view.subviews) {
+        CilpMoveCursorToStart(subview);
+    }
+}
+
+static void CilpMoveCursorToStartRepeatedly(UIView *view) {
+    // 宿主常在文本变更回调里异步把光标重置到末尾，延时多设几次压过它。
+    CilpMoveCursorToStart(view);
+    for (NSNumber *delay in @[@0.08, @0.2, @0.45]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                                     (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            CilpMoveCursorToStart(view);
+        });
+    }
+}
+
 static BOOL CilpInsertTextIntoEditableView(UIView *view, NSString *text, BOOL activateKeyboard) {
     if (!view || text.length == 0) return NO;
     if (activateKeyboard && !view.isFirstResponder && ![view becomeFirstResponder]) return NO;
@@ -136,6 +165,9 @@ static BOOL CilpInsertTextIntoEditableView(UIView *view, NSString *text, BOOL ac
         [(id<UIKeyInput>)view insertText:text];
         NSString *after = CilpTextOfEditableView(view);
         if (!after || ![after isEqualToString:before] || unchangedMeansReplaced) {
+            if ([CilpConfig sharedConfig].cursorToStartAfterPaste) {
+                CilpMoveCursorToStartRepeatedly(view);
+            }
             return YES;
         }
     }
@@ -148,6 +180,9 @@ static BOOL CilpInsertTextIntoEditableView(UIView *view, NSString *text, BOOL ac
         [view paste:nil];
         NSString *after = CilpTextOfEditableView(view);
         if (!after || ![after isEqualToString:before]) {
+            if ([CilpConfig sharedConfig].cursorToStartAfterPaste) {
+                CilpMoveCursorToStartRepeatedly(view);
+            }
             return YES;
         }
     }

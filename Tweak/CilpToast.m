@@ -75,13 +75,13 @@ static UIWindow * _Nullable CilpTopWindow(void) {
     [window addSubview:toastView];
     [NSLayoutConstraint activateConstraints:@[
         [toastView.centerXAnchor constraintEqualToAnchor:window.centerXAnchor],
-        [toastView.bottomAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.bottomAnchor constant:-24.0],
+        [toastView.centerYAnchor constraintEqualToAnchor:window.centerYAnchor constant:-140.0],
         [toastView.leadingAnchor constraintGreaterThanOrEqualToAnchor:window.leadingAnchor constant:24.0],
         [toastView.trailingAnchor constraintLessThanOrEqualToAnchor:window.trailingAnchor constant:-24.0],
     ]];
 
     toastView.alpha = 0.0;
-    toastView.transform = CGAffineTransformMakeTranslation(0.0, 10.0);
+    toastView.transform = CGAffineTransformMakeTranslation(0.0, -10.0);
     [window layoutIfNeeded];
 
     sCilpCurrentToastView = toastView;
@@ -103,7 +103,7 @@ static UIWindow * _Nullable CilpTopWindow(void) {
                             options:UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionBeginFromCurrentState
                          animations:^{
             toastView.alpha = 0.0;
-            toastView.transform = CGAffineTransformMakeTranslation(0.0, 8.0);
+            toastView.transform = CGAffineTransformMakeTranslation(0.0, -8.0);
         } completion:^(BOOL finished) {
             [toastView removeFromSuperview];
         }];

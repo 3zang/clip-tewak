@@ -2,6 +2,7 @@
 #import "CilpClipboardImporter.h"
 #import "CilpConfig.h"
 #import "CilpManagerViewController.h"
+#import "CilpVoiceViewController.h"
 #import "CilpToast.h"
 
 #import <UIKit/UIKit.h>
@@ -235,6 +236,7 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
 
 @property (nonatomic, assign) BOOL cilp_pendingSingleTap;
 @property (nonatomic, assign) BOOL cilp_secondTapInProgress;
+@property (nonatomic, assign) BOOL cilp_longPressConsumed;
 @property (nonatomic, assign) NSUInteger cilp_singleTapGeneration;
 @property (nonatomic, assign) NSUInteger cilp_iconAnimationGeneration;
 
@@ -249,7 +251,7 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
         self.tag = kCilpClipboardButtonTag;
         self.accessibilityIdentifier = kCilpClipboardButtonAccessibilityId;
         self.accessibilityLabel = @"剪切板";
-        self.accessibilityHint = @"单击打开面板，双击导入剪贴板";
+        self.accessibilityHint = @"单击打开面板，双击导入剪贴板，长按选择音色";
         self.clipsToBounds = YES;
         self.userInteractionEnabled = YES;
         self.contentMode = UIViewContentModeScaleAspectFit;
@@ -260,6 +262,11 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
         [self addTarget:self
                  action:@selector(cilp_handleTouchUpInside)
        forControlEvents:UIControlEventTouchUpInside];
+        UILongPressGestureRecognizer *longPress =
+            [[UILongPressGestureRecognizer alloc] initWithTarget:self
+                                                          action:@selector(cilp_longPressed:)];
+        longPress.minimumPressDuration = 0.45;
+        [self addGestureRecognizer:longPress];
         [self addTarget:self
                  action:@selector(cilp_handleTouchCancelled)
        forControlEvents:UIControlEventTouchCancel | UIControlEventTouchUpOutside];
@@ -367,6 +374,10 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
 }
 
 - (void)cilp_handleTouchUpInside {
+    if (self.cilp_longPressConsumed) {
+        self.cilp_longPressConsumed = NO;
+        return;
+    }
     if (self.cilp_secondTapInProgress) {
         self.cilp_secondTapInProgress = NO;
         [self cilp_doubleTapped];
@@ -390,6 +401,20 @@ static UIViewController * _Nullable CilpTopViewControllerFromView(UIView *view) 
 
 - (void)cilp_handleTouchCancelled {
     self.cilp_secondTapInProgress = NO;
+}
+
+// 长按入口直接选择音色；长按触发后吞掉这次触摸的单击，避免松手又打开面板。
+- (void)cilp_longPressed:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan) return;
+    self.cilp_pendingSingleTap = NO;
+    self.cilp_singleTapGeneration += 1;
+    self.cilp_secondTapInProgress = NO;
+    self.cilp_longPressConsumed = YES;
+    UIImpactFeedbackGenerator *generator =
+        [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [generator impactOccurred];
+    UIViewController *presenter = CilpTopViewControllerFromView(self);
+    [CilpVoiceViewController presentVoicePickerFromViewController:presenter];
 }
 
 // 双击图标的动画：图标弹性放大回弹，先给一个即时反馈；导入成功后再短暂变成对勾。

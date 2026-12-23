@@ -24,11 +24,15 @@ CilpTweak_FILES = Tweak/Tweak.x \
 	Tweak/CilpClipboardImporter.m \
 	Tweak/CilpSettingsViewController.m \
 	Tweak/CilpManagerViewController.m \
-	Tweak/CilpHeaderButton.m
+	Tweak/CilpHeaderButton.m \
+	Tweak/CilpFishClient.m \
+	Tweak/CilpVoiceReplacer.m \
+	Tweak/CilpVoiceViewController.m \
+	Tweak/CilpSubSettingsViewController.m
 
 CilpTweak_CFLAGS = -fobjc-arc
 CilpTweak_LDFLAGS = -Xlinker -not_for_dyld_shared_cache
-CilpTweak_FRAMEWORKS = UIKit Foundation
+CilpTweak_FRAMEWORKS = UIKit Foundation AVFoundation UniformTypeIdentifiers
 CilpTweak_LIBRARIES = objc
 
 include $(THEOS_MAKE_PATH)/library.mk

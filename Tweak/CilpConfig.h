@@ -23,6 +23,7 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, copy, readonly) NSString *headerValue;
 @property (nonatomic, assign, readonly) BOOL autoPasteAfterCopy;
 @property (nonatomic, assign, readonly) BOOL autoSendAfterPaste;
+@property (nonatomic, assign, readonly) BOOL cursorToStartAfterPaste;
 @property (nonatomic, assign, readonly) NSTimeInterval autoSendDelay;
 @property (nonatomic, assign, readonly) BOOL darkTheme;
 @property (nonatomic, assign, readonly) CGFloat blurRadius;
@@ -33,6 +34,16 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
 @property (nonatomic, assign, readonly) BOOL hideListTitle;
 @property (nonatomic, assign, readonly) CGFloat headerButtonSpacing;
 @property (nonatomic, assign, readonly) BOOL replaceExpandButton;
+
+// 语音合成（fish.audio）
+@property (nonatomic, assign, readonly) BOOL voiceEnabled;
+@property (nonatomic, copy, readonly) NSString *fishAPIKey;
+@property (nonatomic, copy, readonly) NSString *fishBaseURLString;
+@property (nonatomic, copy, readonly) NSString *fishModel;
+@property (nonatomic, copy, readonly) NSString *fishVoiceID;
+@property (nonatomic, copy, readonly) NSString *fishVoiceName;
+@property (nonatomic, copy, readonly) NSString *voicePrefixPattern;
+@property (nonatomic, assign, readonly) BOOL voiceAutoRecord;
 
 + (instancetype)sharedConfig;
 
@@ -58,6 +69,27 @@ typedef NS_ENUM(NSInteger, CilpErrorCode) {
                hideListTitle:(BOOL)hideListTitle
           headerButtonSpacing:(CGFloat)headerButtonSpacing
           replaceExpandButton:(BOOL)replaceExpandButton;
+
+- (void)saveVoiceEnabled:(BOOL)voiceEnabled
+              fishAPIKey:(nullable NSString *)fishAPIKey
+       fishBaseURLString:(nullable NSString *)fishBaseURLString
+               fishModel:(nullable NSString *)fishModel
+      voicePrefixPattern:(nullable NSString *)voicePrefixPattern
+         voiceAutoRecord:(BOOL)voiceAutoRecord;
+
+- (void)saveCursorToStartAfterPaste:(BOOL)cursorToStartAfterPaste;
+
+- (void)saveCloudEnabled:(BOOL)cloudEnabled
+         serverURLString:(nullable NSString *)serverURLString
+              headerName:(nullable NSString *)headerName
+             headerValue:(nullable NSString *)headerValue;
+
+- (void)saveLayoutTriggerIconName:(nullable NSString *)triggerIconName
+                   listTopSpacing:(CGFloat)listTopSpacing
+              headerButtonSpacing:(CGFloat)headerButtonSpacing;
+
+- (void)saveFishVoiceID:(nullable NSString *)voiceID
+              voiceName:(nullable NSString *)voiceName;
 
 - (nullable NSURL *)endpointURLForPath:(NSString *)path
                                  error:(NSError * _Nullable * _Nullable)error;
